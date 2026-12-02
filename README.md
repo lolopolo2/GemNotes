@@ -4,6 +4,39 @@ Agenda personal para Pixel que usa **Gemini Nano en el propio móvil** (AICore, 
 
 ▶️ **Vídeo de presentación:** [GemNotes_promo.mp4](GemNotes_promo.mp4)
 
+> [!IMPORTANT]
+> **GemNotes solo funciona en móviles con Gemini Nano.** La IA corre dentro del teléfono a través de AICore (ML Kit GenAI Prompt API), y Google solo la ofrece en algunos modelos. Además, la app necesita **Android 16 o superior**.
+>
+> Sin Gemini Nano la app no puede entender tus mensajes ni lo que escribes como en el vídeo: solo quedarían unas reglas básicas de fechas y horas.
+>
+> La app se ha desarrollado y probado en un **Google Pixel 10 Pro**.
+
+### 📱 Móviles compatibles
+
+Lista oficial de Google de dispositivos con la Prompt API de Gemini Nano ([fuente](https://developers.google.com/ml-kit/genai), consultada en diciembre de 2026). Google la va ampliando, así que conviene revisarla si tu móvil no aparece.
+
+| Marca | Modelos |
+|---|---|
+| **Google** | Pixel 9, 9 Pro, 9 Pro XL, 9 Pro Fold · Pixel 10, 10 Pro, 10 Pro XL, 10 Pro Fold · Pixel 11, 11 Pro, 11 Pro XL, 11 Pro Fold |
+| **Samsung** | Galaxy S25, S25+, S25 Edge, S25 Ultra · Galaxy S26, S26+, S26 FE, S26 Ultra · Galaxy Z Flip7, Z Flip8 · Galaxy Z Fold7, Z Fold8, Z Fold8 Ultra · Galaxy Z TriFold · Galaxy Tab S12+, Tab S12 Ultra |
+| **Xiaomi** | Xiaomi 15, 15T, 15T Pro, 15 Ultra · Xiaomi 17, 17T, 17T Pro, 17 Ultra · Leitzphone powered by Xiaomi · Xiaomi Pad Mini |
+| **POCO / Redmi** | POCO F7 Ultra, F8 Pro, F8 Ultra, F9 Pro · POCO X7 Pro, X8 Pro, X8 Pro Max · Redmi Turbo 5 |
+| **OnePlus** | OnePlus 13, 13s, 15, 15R · OnePlus Pad 3 |
+| **OPPO** | Find N5, N6 · Find X8, X8 Pro · Find X9, X9 Pro, X9s, X9 Ultra · Find X10, X10 Pro Max · Reno 14 Pro 5G · Reno 15 Pro 5G, 15 Pro Mini 5G, 15 Pro Max 5G · Reno 16 Pro 5G |
+| **vivo / iQOO** | vivo X200, X200 Pro, X200T, X200 FE · vivo X300, X300 FE, X300 Pro, X300 Ultra · vivo X500 Pro, X500 Pro Max · vivo X Fold3 Pro, X Fold5, X Fold6 · vivo T4 Ultra · iQOO 13, iQOO 15 |
+| **Honor** | Honor 600 Pro · Magic 7, Magic 7 Pro, Porsche Design Magic 7 RSR · Magic 8 Pro · Magic V5, Magic V6 · MagicPad 4 |
+| **Motorola** | Edge 70 Pro, Edge 70 Pro+ · Razr 60 Ultra, Razr Ultra 2025, Razr Fold · Signature |
+| **realme** | realme GT 7, GT 7T, GT 7 Pro · realme GT 8 Pro |
+| **Lenovo** (tablets) | Idea Tab Pro Gen 2 · Legion Tab Gen 5 (8.8") · Yoga Tab Plus Gen 2 |
+| **Sony** | Xperia 1 VIII |
+| **Sharp** | AQUOS R11 |
+
+**Para que funcione, además:**
+- Tu móvil tiene que tener **Android 16 o superior**.
+- El modelo de Gemini Nano tiene que estar descargado. La app lo comprueba y te deja descargarlo desde *Ajustes → Gemini Nano*.
+- Según Google, el modelo disponible puede variar con la RAM, la versión de Android y las actualizaciones de AICore de cada móvil. Los móviles con **Gemini Nano 4** (Pixel 10 y 11, Galaxy S25 y S26, OnePlus 13 y 15…) tienen la versión más reciente del modelo; los Pixel 9 llevan Gemini Nano 3 y algunos Xiaomi, POCO y vivo, Gemini Nano 2.
+- Android solo deja usar Gemini Nano con la app en primer plano. Por eso, en segundo plano GemNotes usa reglas locales y Gemini repasa la propuesta al tocar la píldora.
+
 ## Qué hace
 
 | Función | Cómo |
