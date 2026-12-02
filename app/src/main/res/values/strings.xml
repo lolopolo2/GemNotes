@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GemNotes</string>
+    <string name="share_label">Analizar con GemNotes</string>
+    <string name="listener_label">GemNotes · detector de planes</string>
+    <string name="a11y_label">GemNotes · planes en pantalla</string>
+    <string name="a11y_summary">Propone recordatorios al instante cuando alguien te plantea un plan</string>
+    <string name="a11y_description">Lee, solo en tu móvil y solo en las apps de mensajería que elijas, los mensajes que llegan a la conversación abierta. Si alguien te propone un plan con fecha u hora, muestra una píldora flotante para crear el recordatorio. Nada sale del teléfono.</string>
+</resources>

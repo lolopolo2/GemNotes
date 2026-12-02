@@ -1,0 +1,364 @@
+package com.appnotis.agenda
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Today
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.appnotis.agenda.data.Capture
+import com.appnotis.agenda.data.Origin
+import com.appnotis.agenda.data.SuggestionStatus
+import com.appnotis.agenda.data.Task
+import com.appnotis.agenda.ui.AppViewModel
+import com.appnotis.agenda.ui.ComposerState
+import com.appnotis.agenda.ui.Permissions
+import com.appnotis.agenda.ui.accessibilitySettings
+import com.appnotis.agenda.ui.fullScreenSettings
+import com.appnotis.agenda.ui.components.AuroraBackground
+import com.appnotis.agenda.ui.components.frostSource
+import com.appnotis.agenda.ui.components.frosted
+import com.appnotis.agenda.ui.components.Sparkle
+import com.appnotis.agenda.ui.screens.CaptureSheet
+import com.appnotis.agenda.ui.screens.CapturesScreen
+import com.appnotis.agenda.ui.screens.ComposerOverlay
+import com.appnotis.agenda.ui.screens.ComposerPill
+import com.appnotis.agenda.ui.screens.SettingsScreen
+import com.appnotis.agenda.ui.screens.SuggestionsScreen
+import com.appnotis.agenda.ui.screens.TaskEditSheet
+import com.appnotis.agenda.ui.screens.TodayScreen
+import com.appnotis.agenda.ui.theme.AppNotisTheme
+import com.appnotis.agenda.ui.theme.Nx
+import kotlinx.coroutines.delay
+
+class MainActivity : ComponentActivity() {
+
+    private val vm: AppViewModel by viewModels()
+
+    /** Intent pendiente (pestaña o contenido compartido). */
+    private var pendingIntent by mutableStateOf<Intent?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        pendingIntent = intent
+        setContent { AppNotisTheme { Root(vm, pendingIntent) { pendingIntent = null } } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        pendingIntent = intent
+    }
+
+    companion object {
+        const val EXTRA_TAB = "tab"
+        const val TAB_TODAY = "today"
+        const val TAB_SUGGESTIONS = "suggestions"
+        const val TAB_CAPTURES = "captures"
+        const val TAB_SETTINGS = "settings"
+    }
+}
+
+private data class NavItem(val key: String, val label: String, val icon: ImageVector)
+
+private val navItems = listOf(
+    NavItem(MainActivity.TAB_TODAY, "Hoy", Icons.Outlined.Today),
+    NavItem(MainActivity.TAB_SUGGESTIONS, "Planes", Icons.Outlined.AutoAwesome),
+    NavItem(MainActivity.TAB_CAPTURES, "Capturas", Icons.Outlined.PhotoLibrary),
+    NavItem(MainActivity.TAB_SETTINGS, "Ajustes", Icons.Outlined.Tune),
+)
+
+@Composable
+private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit) {
+    val ctx = LocalContext.current
+    val state by vm.state.collectAsState()
+    val composer by vm.composer.collectAsState()
+    val nanoStatus by vm.nanoStatus.collectAsState()
+    val nanoModel by vm.nanoModel.collectAsState()
+    val nanoBytes by vm.nanoBytes.collectAsState()
+    val toast by vm.toast.collectAsState()
+    val busy by vm.busy.collectAsState()
+
+    var tab by remember { mutableStateOf(MainActivity.TAB_TODAY) }
+    var composerOpen by remember { mutableStateOf(false) }
+    var composerSeed by remember { mutableStateOf("" to Origin.MANUAL) }
+    var editing by remember { mutableStateOf<Task?>(null) }
+    var openCapture by remember { mutableStateOf<Capture?>(null) }
+    var perms by remember { mutableStateOf(Permissions.snapshot(ctx)) }
+
+    LifecycleResumeEffect(Unit) {
+        perms = Permissions.snapshot(ctx)
+        vm.onForeground()
+        onPauseOrDispose { }
+    }
+
+    val askPost = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { perms = Permissions.snapshot(ctx) }
+    val askMedia = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { perms = Permissions.snapshot(ctx) }
+
+    // Primera vez: pide notificaciones directamente.
+    LaunchedEffect(Unit) { if (!perms.post) askPost.launch(Manifest.permission.POST_NOTIFICATIONS) }
+
+    // Intents entrantes: pestaña desde una notificación o contenido compartido.
+    LaunchedEffect(incoming) {
+        val i = incoming ?: return@LaunchedEffect
+        i.getStringExtra(MainActivity.EXTRA_TAB)?.let { tab = it }
+        if (i.action == Intent.ACTION_SEND) {
+            if (i.type?.startsWith("text/") == true) {
+                i.getStringExtra(Intent.EXTRA_TEXT)?.let { txt ->
+                    vm.resetComposer(); composerSeed = txt to Origin.SHARE; composerOpen = true
+                }
+            } else if (i.type?.startsWith("image/") == true) {
+                i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let { uri ->
+                    tab = MainActivity.TAB_CAPTURES
+                    vm.toast("Analizando la imagen en tu móvil…")
+                    vm.analyzeSharedImage(uri) { c -> if (c != null) openCapture = c else vm.toast("No he podido abrir la imagen") }
+                }
+            }
+        }
+        consumeIntent()
+    }
+
+    fun onPermission(k: Permissions.Kind) {
+        when (k) {
+            Permissions.Kind.LISTENER -> ctx.startActivity(Permissions.listenerSettings(ctx))
+            // Si ya está concedido (o Android ya no vuelve a preguntar), abrimos el ajuste para poder quitarlo.
+            Permissions.Kind.POST -> if (perms.post) ctx.startActivity(
+                Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+            ) else askPost.launch(Manifest.permission.POST_NOTIFICATIONS)
+            Permissions.Kind.PROMOTED -> runCatching { ctx.startActivity(Permissions.promotedSettings(ctx)) }.onFailure { ctx.startActivity(Permissions.appSettings(ctx)) }
+            Permissions.Kind.EXACT -> runCatching { ctx.startActivity(Permissions.exactSettings(ctx)) }
+            Permissions.Kind.MEDIA -> if (perms.media) ctx.startActivity(Permissions.appSettings(ctx)) else askMedia.launch(Manifest.permission.READ_MEDIA_IMAGES)
+            Permissions.Kind.FULLSCREEN -> runCatching { ctx.startActivity(Permissions.fullScreenSettings(ctx)) }
+            Permissions.Kind.ACCESSIBILITY -> runCatching { ctx.startActivity(Permissions.accessibilitySettings(ctx)) }.onFailure { ctx.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }
+    }
+
+    val pendingSuggestions = state.suggestions.count { it.status == SuggestionStatus.PENDING }
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomSpace = if (tab == MainActivity.TAB_TODAY) 190.dp else 120.dp
+    val pad = PaddingValues(start = 16.dp, end = 16.dp, top = top + 4.dp, bottom = bottomSpace)
+
+    val haze = dev.chrisbanes.haze.rememberHazeState()
+    AuroraBackground(Modifier.fillMaxSize(), haze = haze) {
+        AnimatedContent(
+            tab,
+            transitionSpec = {
+                val dir = if (tabOrder.indexOf(targetState) > tabOrder.indexOf(initialState)) 1 else -1
+                (fadeIn(tween(240, delayMillis = 60)) + androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 500f)) { dir * it / 6 })
+                    .togetherWith(fadeOut(tween(120)) + androidx.compose.animation.slideOutHorizontally(tween(180)) { -dir * it / 8 })
+            },
+            label = "tab",
+            modifier = Modifier.frostSource(haze),
+        ) { t ->
+            when (t) {
+                MainActivity.TAB_TODAY -> TodayScreen(
+                    state, pad,
+                    onToggle = { vm.toggleDone(it) },
+                    onEdit = { editing = it },
+                    onOpenSuggestions = { tab = MainActivity.TAB_SUGGESTIONS },
+                    setupNeeded = !perms.allOk,
+                    onSetup = { tab = MainActivity.TAB_SETTINGS },
+                )
+                MainActivity.TAB_SUGGESTIONS -> SuggestionsScreen(
+                    state, pad, listening = perms.listener && state.settings.listenEnabled,
+                    onAccept = { id, d -> vm.accept(id, d) },
+                    onDismiss = { vm.dismiss(it) },
+                    onOpenSettings = { tab = MainActivity.TAB_SETTINGS },
+                )
+                MainActivity.TAB_CAPTURES -> CapturesScreen(
+                    state, pad, perms.media, busy,
+                    onRequestPermission = { onPermission(Permissions.Kind.MEDIA) },
+                    onImport = { vm.importRecentScreenshots() },
+                    onOpen = { openCapture = it },
+                )
+                else -> SettingsScreen(
+                    state, perms, nanoStatus, nanoModel, nanoBytes, busy, pad,
+                    onPermission = ::onPermission,
+                    onDownloadNano = { vm.downloadNano() },
+                    onSettings = { vm.updateSettings(it) },
+                    onTestLive = { vm.testLiveUpdate() },
+                    onTestDetector = { vm.testDetector(it) },
+                    onDeleteTasks = { vm.deleteTasks(it) },
+                )
+            }
+        }
+
+        // Velo superior: el contenido se funde bajo la barra de estado
+        Box(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 28.dp)
+                .background(Brush.verticalGradient(listOf(Nx.Bg.copy(alpha = 0.92f), Nx.Bg.copy(alpha = 0.6f), Color.Transparent)))
+        )
+
+        // Degradado inferior para que el contenido se funda bajo la barra
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottomSpace + 20.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Nx.Bg.copy(alpha = 0.7f), Nx.Bg.copy(alpha = 0.9f))))
+        )
+
+        Column(
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AnimatedVisibility(tab == MainActivity.TAB_TODAY, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
+                ComposerPill { vm.resetComposer(); composerSeed = "" to Origin.MANUAL; composerOpen = true }
+            }
+            GlassNavBar(tab, pendingSuggestions) { tab = it }
+        }
+
+        // Aviso dentro de la app: píldora de cristal como el resto, que aparece y se va con un fundido.
+        var lastToast by remember { mutableStateOf("") }
+        if (toast != null) lastToast = toast.orEmpty()
+        AnimatedVisibility(
+            toast != null,
+            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp),
+            enter = fadeIn(tween(260)), exit = fadeOut(tween(320)),
+        ) {
+            val cs = MaterialTheme.colorScheme
+            val pill = RoundedCornerShape(50)
+            Row(
+                Modifier
+                    .clip(pill)
+                    .background(if (Nx.isDark) cs.surfaceContainerHigh.copy(alpha = 0.94f) else cs.surfaceContainerLowest.copy(alpha = 0.94f))
+                    .border(1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Nx.RimTop, Nx.RimBottom)), pill)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Sparkle(size = 14.dp, colors = listOf(cs.primary, cs.tertiary))
+                Spacer(Modifier.width(8.dp))
+                Text(lastToast, color = cs.onSurface, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        LaunchedEffect(toast) { if (toast != null) { delay(2600); vm.consumeToast() } }
+
+        AnimatedVisibility(composerOpen, enter = fadeIn(tween(250)), exit = fadeOut(tween(200))) {
+            ComposerOverlay(
+                state = composer,
+                nanoStatus = nanoStatus,
+                initialText = composerSeed.first,
+                initialOrigin = composerSeed.second,
+                onUnderstand = { text, origin -> vm.understand(text, origin) },
+                onChangeDraft = vm::updateDraft,
+                onRemoveDraft = vm::removeDraft,
+                onSave = { vm.saveDrafts() },
+                onClose = { composerOpen = false; if (composer !is ComposerState.Saved) vm.resetComposer() },
+            )
+        }
+    }
+
+    editing?.let { t ->
+        TaskEditSheet(
+            task = state.tasks.firstOrNull { it.id == t.id } ?: t,
+            onDismiss = { editing = null },
+            onSave = { vm.saveTask(it) },
+            onDelete = { vm.deleteTask(it) },
+            onToggle = { vm.toggleDone(it) },
+        )
+    }
+    openCapture?.let { c ->
+        CaptureSheet(
+            c = state.captures.firstOrNull { it.id == c.id } ?: c,
+            state = state,
+            onDismiss = { openCapture = null },
+            onAccept = { vm.accept(it) },
+            onReanalyze = { vm.reanalyze(it) },
+            onDelete = { vm.deleteCapture(it) },
+        )
+    }
+}
+
+private val tabOrder = listOf(MainActivity.TAB_TODAY, MainActivity.TAB_SUGGESTIONS, MainActivity.TAB_CAPTURES, MainActivity.TAB_SETTINGS)
+
+@Composable
+private fun GlassNavBar(selected: String, badge: Int, onSelect: (String) -> Unit) {
+    val shape = RoundedCornerShape(30.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .frosted(shape)
+            .border(1.dp, Brush.verticalGradient(listOf(Nx.RimTop, Nx.RimBottom)), shape)
+            .padding(6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        navItems.forEach { item ->
+            val sel = item.key == selected
+            val pill by androidx.compose.animation.animateColorAsState(if (sel) Nx.AccentContainer else Color.Transparent, androidx.compose.animation.core.spring(stiffness = 600f), label = "nav")
+            val bump by androidx.compose.animation.core.animateFloatAsState(if (sel) 1.08f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = 500f), label = "bump")
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(pill)
+                    .clickable { onSelect(item.key) }
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                BadgedBox(badge = {
+                    if (item.key == MainActivity.TAB_SUGGESTIONS && badge > 0) Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) { Text("$badge") }
+                }) {
+                    Icon(item.icon, item.label, tint = if (sel) Nx.OnAccentContainer else Nx.TextDim, modifier = Modifier.size(22.dp).graphicsLayer { scaleX = bump; scaleY = bump })
+                }
+                Text(item.label, style = MaterialTheme.typography.labelSmall, color = if (sel) Nx.Text else Nx.TextDim)
+            }
+        }
+    }
+}

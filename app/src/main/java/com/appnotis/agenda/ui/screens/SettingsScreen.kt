@@ -1,0 +1,303 @@
+package com.appnotis.agenda.ui.screens
+
+import android.content.pm.PackageManager
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.appnotis.agenda.ai.NanoEngine
+import com.appnotis.agenda.data.AppState
+import com.appnotis.agenda.data.Settings
+import com.appnotis.agenda.ui.Permissions
+import com.appnotis.agenda.ui.components.GlassCard
+import com.appnotis.agenda.ui.components.Sparkle
+import com.appnotis.agenda.ui.theme.Nx
+
+@Composable
+fun SettingsScreen(
+    state: AppState,
+    perms: Permissions.Snapshot,
+    nanoStatus: NanoEngine.Status,
+    nanoModel: String?,
+    nanoBytes: Long?,
+    busy: Boolean,
+    contentPadding: PaddingValues,
+    onPermission: (Permissions.Kind) -> Unit,
+    onDownloadNano: () -> Unit,
+    onSettings: ((Settings) -> Settings) -> Unit,
+    onTestLive: () -> Unit,
+    onTestDetector: (String) -> Unit,
+    onDeleteTasks: (Boolean?) -> Unit = {},
+) {
+    val s = state.settings
+    val ctx = LocalContext.current
+    LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("Ajustes", style = MaterialTheme.typography.displaySmall, color = Nx.Text, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+        }
+        // ---- Gemini Nano ----
+        item {
+            GlassCard(Modifier.fillMaxWidth(), highlighted = nanoStatus == NanoEngine.Status.AVAILABLE, tint = Nx.Violet) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Sparkle(size = 22.dp, spinning = nanoStatus == NanoEngine.Status.DOWNLOADING || nanoStatus == NanoEngine.Status.CHECKING)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Gemini Nano", style = MaterialTheme.typography.titleMedium, color = Nx.Text)
+                        Text(nanoStatus.label + (nanoModel?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
+                    }
+                }
+                if (nanoStatus == NanoEngine.Status.DOWNLOADABLE) {
+                    Spacer(Modifier.height(10.dp))
+                    GradientButton("Descargar modelo", onClick = onDownloadNano)
+                }
+                if (nanoStatus == NanoEngine.Status.DOWNLOADING) {
+                    Spacer(Modifier.height(10.dp))
+                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = Nx.Violet)
+                    nanoBytes?.let { Text("${it / 1_048_576} MB", style = MaterialTheme.typography.bodySmall, color = Nx.TextFaint) }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Todo se procesa con AICore dentro del Pixel. Android solo deja usar Nano con la app abierta, así que en segundo plano se usan reglas locales y Nano repasa las propuestas al abrir la app.",
+                    style = MaterialTheme.typography.bodySmall, color = Nx.TextFaint,
+                )
+            }
+        }
+        // ---- Permisos ----
+        item { Header("Permisos") }
+        item {
+            GlassCard(Modifier.fillMaxWidth(), padding = 6.dp) {
+                Text(
+                    "Toca uno para abrir su ajuste de Android y activarlo o quitarlo.",
+                    style = MaterialTheme.typography.bodySmall, color = Nx.TextDim,
+                    modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 2.dp),
+                )
+                PermRow("Leer notificaciones", "Para detectar planes en tus mensajes", perms.listener) { onPermission(Permissions.Kind.LISTENER) }
+                PermRow("Píldora en pantalla", "Accesibilidad: propone el recordatorio al instante, también dentro del chat", perms.accessibility) { onPermission(Permissions.Kind.ACCESSIBILITY) }
+                PermRow("Mostrar notificaciones", "Recordatorios y propuestas", perms.post) { onPermission(Permissions.Kind.POST) }
+                PermRow("Live Updates", "Barra de progreso en la pantalla de bloqueo", perms.promoted) { onPermission(Permissions.Kind.PROMOTED) }
+                PermRow("Alarmas exactas", "Para que el aviso suene a la hora justa", perms.exact) { onPermission(Permissions.Kind.EXACT) }
+                PermRow("Fotos (capturas)", "Para las capturas inteligentes", perms.media) { onPermission(Permissions.Kind.MEDIA) }
+                PermRow("Pantalla completa", "Para las tareas en formato alarma", perms.fullScreen) { onPermission(Permissions.Kind.FULLSCREEN) }
+            }
+        }
+        // ---- Detector ----
+        item { Header("Detector de planes") }
+        item {
+            GlassCard(Modifier.fillMaxWidth()) {
+                ToggleRow("Analizar mensajes", s.listenEnabled) { v -> onSettings { it.copy(listenEnabled = v) } }
+                ToggleRow("Analizar capturas nuevas", s.screenshotsEnabled) { v -> onSettings { it.copy(screenshotsEnabled = v) } }
+                Spacer(Modifier.height(8.dp))
+                Text("APPS QUE SE LEEN", style = MaterialTheme.typography.labelSmall, color = Nx.TextFaint)
+                val pm = ctx.packageManager
+                val installed = remember(s.watchedApps) {
+                    (Settings.KNOWN_APPS + s.watchedApps).distinct().mapNotNull { pkg ->
+                        runCatching { pkg to pm.getApplicationLabel(pm.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0))).toString() }.getOrNull()
+                    }.sortedBy { it.second }
+                }
+                if (installed.isEmpty()) Text("No encuentro apps de mensajería instaladas.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                installed.forEach { (pkg, label) ->
+                    ToggleRow(label, pkg in s.watchedApps) { v ->
+                        onSettings { it.copy(watchedApps = if (v) it.watchedApps + pkg else it.watchedApps - pkg) }
+                    }
+                }
+            }
+        }
+        // ---- Avisos ----
+        // ---- Aspecto ----
+        item { Header("Aspecto") }
+        item {
+            GlassCard(Modifier.fillMaxWidth()) {
+                Text("Color de la app", color = Nx.Text, style = MaterialTheme.typography.bodyMedium)
+                Text("Se aplica igual en tema claro y oscuro. «Sistema» usa los colores de tu fondo de pantalla.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(10.dp))
+                PaletteRow(s.themeColor) { key -> onSettings { it.copy(themeColor = key) } }
+            }
+        }
+        item { Header("Avisos y Live Update") }
+        item {
+            GlassCard(Modifier.fillMaxWidth()) {
+                ToggleRow("Tareas nuevas como alarma", s.alarmByDefault) { v -> onSettings { it.copy(alarmByDefault = v) } }
+                Text("Alarma = pantalla completa con sonido hasta que la atiendas. Puedes cambiarlo en cada tarea al editarla.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                if (!perms.fullScreen) PermRow("Pantalla completa", "Necesario para el formato alarma", false) { onPermission(Permissions.Kind.FULLSCREEN) }
+                Spacer(Modifier.height(12.dp))
+                Text("Mostrar lo que te queda", color = Nx.Text, style = MaterialTheme.typography.bodyMedium)
+                Text("La Live Update aparece sola cada cierto tiempo (de 8:00 a 23:00, si te quedan tareas hoy). También al completar algo.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                ChoiceChips(listOf(0 to "Nunca", 1 to "Cada hora", 2 to "Cada 2 h", 3 to "Cada 3 h", 4 to "Cada 4 h"), s.liveEveryHours) { v ->
+                    onSettings { it.copy(liveEveryHours = v) }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Tiempo en pantalla", color = Nx.Text, style = MaterialTheme.typography.bodyMedium)
+                Text("Se queda hasta que la quites o hasta que pase este tiempo.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                ChoiceChips(listOf(15 to "15 s", 30 to "30 s", 60 to "1 min", 120 to "2 min", 300 to "5 min", 600 to "10 min", 900 to "15 min", 1800 to "30 min"), s.liveUpdateSeconds) { v ->
+                    onSettings { it.copy(liveUpdateSeconds = v) }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("Posponer: ${s.snoozeMinutes} min", color = Nx.Text, style = MaterialTheme.typography.bodyMedium)
+                Slider(
+                    value = s.snoozeMinutes.toFloat(), onValueChange = { v -> onSettings { it.copy(snoozeMinutes = v.toInt().coerceAtLeast(1)) } },
+                    valueRange = 1f..60f,
+                    colors = SliderDefaults.colors(thumbColor = Nx.SoftBlue, activeTrackColor = Nx.Violet),
+                )
+                OutlinedButton(onClick = onTestLive) { Text("Probar Live Update") }
+            }
+        }
+        // ---- Limpiar agenda ----
+        item { Header("Limpiar agenda") }
+        item {
+            var ask by remember { mutableStateOf<Int?>(null) } // 0 completadas, 1 pendientes, 2 todas
+            val done = state.tasks.count { it.done }
+            val pending = state.tasks.size - done
+            GlassCard(Modifier.fillMaxWidth()) {
+                Text("Borra tareas de golpe. Se cancelan también sus avisos.", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
+                Spacer(Modifier.height(8.dp))
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { ask = 0 }, enabled = done > 0) { Text("Completadas ($done)") }
+                    OutlinedButton(onClick = { ask = 1 }, enabled = pending > 0) { Text("Pendientes ($pending)") }
+                    OutlinedButton(
+                        onClick = { ask = 2 }, enabled = state.tasks.isNotEmpty(),
+                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text("Todas (${state.tasks.size})") }
+                }
+            }
+            ask?.let { k ->
+                val (what, n) = when (k) { 0 -> "las tareas completadas" to done; 1 -> "las tareas pendientes" to pending; else -> "todas las tareas" to state.tasks.size }
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { ask = null },
+                    title = { Text("¿Borrar $what?") },
+                    text = { Text("Se borrarán $n ${if (n == 1) "tarea" else "tareas"} y sus avisos. No se puede deshacer.") },
+                    confirmButton = {
+                        TextButton(onClick = { onDeleteTasks(when (k) { 0 -> true; 1 -> false; else -> null }); ask = null }) {
+                            Text("Borrar", color = MaterialTheme.colorScheme.error)
+                        }
+                    },
+                    dismissButton = { TextButton(onClick = { ask = null }) { Text("Cancelar") } },
+                )
+            }
+        }
+        // ---- Pruebas ----
+        item { Header("Probar el detector") }
+        item {
+            var sample by remember { mutableStateOf("¿Quedamos mañana a las 5 en la biblioteca para repasar?") }
+            GlassCard(Modifier.fillMaxWidth()) {
+                Text("Simula un mensaje entrante y mira qué propone.", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(sample, { sample = it }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = glassFieldColors(), minLines = 2)
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = { onTestDetector(sample) }, enabled = !busy) { Text(if (busy) "Analizando…" else "Simular mensaje de Lucía") }
+            }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+private fun Header(t: String) = Text(t.uppercase(), style = MaterialTheme.typography.labelSmall, color = Nx.TextFaint, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
+
+@Composable
+private fun PermRow(title: String, sub: String, ok: Boolean, onFix: () -> Unit) {
+    // Toda la fila lleva al ajuste del sistema correspondiente, para activarlo o quitarlo.
+    // El interruptor refleja el estado real (se relee al volver a la app).
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onFix)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = Nx.Text)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = Nx.TextFaint)
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(
+            checked = ok, onCheckedChange = { onFix() },
+            thumbContent = if (ok) ({ androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Check, null, Modifier.size(SwitchDefaults.IconSize)) }) else null,
+        )
+    }
+}
+
+@Composable
+private fun ToggleRow(title: String, value: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, color = Nx.Text, modifier = Modifier.weight(1f))
+        Switch(
+            checked = value, onCheckedChange = onChange,
+            thumbContent = if (value) ({ androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Check, null, Modifier.size(SwitchDefaults.IconSize)) }) else null,
+        )
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ChoiceChips(options: List<Pair<Int, String>>, selected: Int, onSelect: (Int) -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.forEach { (v, label) ->
+            androidx.compose.material3.FilterChip(
+                selected = v == selected,
+                onClick = { onSelect(v) },
+                label = { Text(label) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun PaletteRow(selected: String, onSelect: (String) -> Unit) {
+    val current = com.appnotis.agenda.ui.theme.Palette.of(selected)
+    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+        com.appnotis.agenda.ui.theme.Palette.entries.forEach { p ->
+            val sel = p == current
+            val ring by androidx.compose.animation.core.animateDpAsState(if (sel) 3.dp else 0.dp, label = "ring")
+            androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                androidx.compose.foundation.layout.Box(
+                    Modifier
+                        .size(44.dp)
+                        .border(ring, MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape)
+                        .padding(5.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(
+                            if (p == com.appnotis.agenda.ui.theme.Palette.SYSTEM)
+                                androidx.compose.ui.graphics.Brush.sweepGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.primary))
+                            else androidx.compose.ui.graphics.SolidColor(p.swatch)
+                        )
+                        .clickable { onSelect(p.key) },
+                )
+                Text(p.label, style = MaterialTheme.typography.labelSmall, color = if (sel) Nx.Text else Nx.TextDim)
+            }
+        }
+    }
+}

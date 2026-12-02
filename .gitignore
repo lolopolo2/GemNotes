@@ -1,0 +1,14 @@
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+*.mp4
+# Vídeo publicitario sí se sube; la demo completa (con notificaciones reales) no
+!GemNotes_promo.mp4
+# Material de referencia recibido por WhatsApp
+WhatsApp *
