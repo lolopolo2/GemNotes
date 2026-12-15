@@ -51,14 +51,33 @@ class GemWidget : GlanceAppWidget() {
             val model = remember(state, signals) { WidgetPreview.model(context, state) }
             val expressive = state.settings.widgetStyle == STYLE_EXPRESSIVE
             GlanceTheme {
-                val compact = LocalSize.current.height < 230.dp
+                val size = LocalSize.current
+                // Un solo widget que cambia de diseño según el tamaño que le des al estirarlo:
+                // 1 fila → línea transparente con carrusel; estrecho → tarjeta cuadrada; si no, el completo.
+                val layout = WidgetLayoutOverride.value ?: when {
+                    size.height < 130.dp -> LAYOUT_BRIEF
+                    size.width < 230.dp -> LAYOUT_SQUARE
+                    else -> LAYOUT_FULL
+                }
+                if (layout == LAYOUT_BRIEF) {
+                    // En la línea transparente, el trabajo de la IA sale como una tarjeta más.
+                    BriefContent(context, model, Signals.aiWork)
+                    return@GlanceTheme
+                }
+                val compact = size.height < 230.dp
                 // El destello de la IA cambia de esquina cada 40 minutos para no tapar siempre lo mismo.
                 val corner = AI_CORNERS[((System.currentTimeMillis() / (40 * 60_000L)) % AI_CORNERS.size).toInt()]
                 androidx.glance.layout.Box(androidx.glance.GlanceModifier.fillMaxSize(), contentAlignment = corner) {
-                    if (expressive) ExpressiveContent(context, model, compact) else RefinadoContent(context, model, compact)
-                    // Mientras Gemini Nano trabaja, una píldora animada encima (arriba a la derecha).
+                    when {
+                        layout == LAYOUT_SQUARE -> SquareContent(context, model, expressive)
+                        expressive -> ExpressiveContent(context, model, compact)
+                        else -> RefinadoContent(context, model, compact)
+                    }
+                    // Mientras Gemini Nano trabaja, una píldora animada encima (en el cuadrado, solo la estrella).
                     Signals.aiWork?.let { w ->
-                        androidx.glance.layout.Box(androidx.glance.GlanceModifier.padding(12.dp)) { AiBadge(context, w) }
+                        androidx.glance.layout.Box(androidx.glance.GlanceModifier.padding(12.dp)) {
+                            AiBadge(context, w, showLabel = layout != LAYOUT_SQUARE)
+                        }
                     }
                 }
             }
@@ -68,7 +87,15 @@ class GemWidget : GlanceAppWidget() {
     companion object {
         const val STYLE_REFINADO = "refinado"
         const val STYLE_EXPRESSIVE = "expressive"
+        const val LAYOUT_BRIEF = "brief"
+        const val LAYOUT_SQUARE = "square"
+        const val LAYOUT_FULL = "full"
     }
+}
+
+/** Solo depuración: fuerza un diseño (brief | square | full) sin tener que redimensionar el widget. */
+object WidgetLayoutOverride {
+    @Volatile var value: String? = null
 }
 
 class GemWidgetReceiver : GlanceAppWidgetReceiver() {

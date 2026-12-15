@@ -43,6 +43,8 @@ object WidgetUpdater {
 
     suspend fun refresh(ctx: Context) {
         if (!hasWidgets(ctx)) return
+        // Lo que depende de la hora (esquina del destello, "en 25 min") se recalcula en cada refresco.
+        Signals.version.value++
         runCatching { GemWidget().updateAll(ctx) }.onFailure { Log.w(TAG, "No pude actualizar el widget", it) }
         runCatching { ProgressWidget().updateAll(ctx) }.onFailure { Log.w(TAG, "No pude actualizar el widget de progreso", it) }
         scheduleNext(ctx)
@@ -109,6 +111,8 @@ class WidgetDebugReceiver : BroadcastReceiver() {
                 }
                 if (intent.getBooleanExtra("wake", false)) Signals.onUserPresent(ctx)
                 // Solo depuración: enseña (o quita) la animación de "IA trabajando" en el widget.
+                // Solo depuración: --es layout brief|square|full|auto para ver cada diseño sin redimensionar.
+                intent.getStringExtra("layout")?.let { WidgetLayoutOverride.value = it.takeIf { v -> v != "auto" }; Signals.version.value++ }
                 intent.getStringExtra("ai")?.let { if (it.isEmpty()) Signals.aiEnd() else Signals.aiStart(it) }
                 if (intent.getBooleanExtra("seed", false)) {
                     val now = System.currentTimeMillis()

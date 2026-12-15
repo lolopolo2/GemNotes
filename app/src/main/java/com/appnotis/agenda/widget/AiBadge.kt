@@ -27,19 +27,21 @@ import com.appnotis.agenda.R
  * cuyos fotogramas (res/drawable/ai_dots_*.xml) los mueve el propio launcher, sin despertar la app.
  */
 @Composable
-fun AiBadge(ctx: Context, what: String) {
+fun AiBadge(ctx: Context, what: String, showLabel: Boolean = true) {
     Row(
         GlanceModifier
             .cornerRadius(20.dp)
             .background(GlanceTheme.colors.secondaryContainer)
-            .padding(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = 6.dp, end = if (showLabel) 12.dp else 6.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AndroidRemoteViews(RemoteViews(ctx.packageName, R.layout.widget_ai_loader), GlanceModifier.size(26.dp))
-        Spacer(GlanceModifier.width(6.dp))
+        if (showLabel) {
+            Spacer(GlanceModifier.width(6.dp))
         Text(
             what, maxLines = 1,
             style = TextStyle(color = GlanceTheme.colors.onSecondaryContainer, fontSize = 13.sp, fontWeight = FontWeight.Medium),
         )
+        }
     }
 }

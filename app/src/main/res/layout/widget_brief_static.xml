@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget 4×1 con una sola tarjeta (sin carrusel). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/brief_flipper"
+    android:layout_width="match_parent" android:layout_height="match_parent" />

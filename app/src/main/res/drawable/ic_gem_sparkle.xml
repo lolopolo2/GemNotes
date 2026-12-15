@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Destello de cuatro puntas con cuerpo redondeado (misma forma que la estrella de carga). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M12,1C12,5.95 18.05,12 23,12C18.05,12 12,18.05 12,23C12,18.05 5.95,12 1,12C5.95,12 12,5.95 12,1Z" />
+</vector>
