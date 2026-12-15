@@ -78,7 +78,10 @@ data class Settings(
     val listenEnabled: Boolean = true,
     /** Paquetes cuyas notificaciones se analizan. Vacío = apps de mensajería por defecto. */
     val watchedApps: Set<String> = DEFAULT_WATCHED_APPS,
-    val screenshotsEnabled: Boolean = true,
+    /** Capturas inteligentes. Apagado por defecto: de momento no se usan. */
+    val screenshotsEnabled: Boolean = false,
+    /** Live Update del progreso del día. Apagado por defecto (el widget ocupa su lugar). */
+    val liveEnabled: Boolean = false,
     /** Cuánto tiempo se queda visible el Live Update si no lo quitas (segundos). */
     val liveUpdateSeconds: Int = 600,
     /** Cada cuántas horas aparece solo para recordarte lo que queda (0 = nunca). */
@@ -91,11 +94,14 @@ data class Settings(
     val alarmByDefault: Boolean = false,
     /** Versión de la lista de apps (para migrar ajustes antiguos). */
     val appsVersion: Int = 1,
+    /** Versión de los interruptores de funciones (para apagar una vez lo que ya no se usa). */
+    val featuresVersion: Int = 0,
 ) {
     companion object {
         /** Por ahora solo WhatsApp activado; el resto se puede activar en Ajustes. */
         val DEFAULT_WATCHED_APPS = setOf("com.whatsapp", "com.whatsapp.w4b")
         const val APPS_VERSION = 2
+        const val FEATURES_VERSION = 1
 
         /** Apps de mensajería que se pueden leer (se muestran las instaladas). */
         val KNOWN_APPS = listOf(

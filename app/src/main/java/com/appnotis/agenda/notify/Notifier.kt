@@ -39,6 +39,33 @@ object Notifier {
 
     private fun icon(ctx: Context) = Icon.createWithResource(ctx, R.drawable.ic_sparkle)
 
+    /** Aviso periódico sin Live Update: "Te quedan 3 tareas hoy" con la siguiente y botón Hecho. */
+    fun showDayDigest(ctx: Context, today: List<Task>) {
+        val pending = today.filter { !it.done }
+        if (pending.isEmpty()) return
+        val next = pending.minByOrNull { it.dueAt ?: Long.MAX_VALUE }!!
+        val title = if (pending.size == 1) "Te queda 1 tarea hoy" else "Te quedan ${pending.size} tareas hoy"
+        val lines = pending.take(5).joinToString("\n") { t -> (t.dueAt?.let { Fmt.time(it) + " · " } ?: "· ") + t.title }
+        val n = Notification.Builder(ctx, Channels.LIVE)
+            .setSmallIcon(R.drawable.ic_stat_tasks)
+            .setColor(accent(ctx))
+            .setContentTitle(title)
+            .setContentText("Siguiente: " + next.title + (next.dueAt?.let { " · ${Fmt.time(it)}" } ?: ""))
+            .setStyle(Notification.BigTextStyle().bigText(lines))
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(true)
+            .setTimeoutAfter(60 * 60_000L)
+            .setContentIntent(openApp(ctx, requestCode = DIGEST_ID))
+            .addAction(Notification.Action.Builder(icon(ctx), "Hecho: ${next.title.take(24)}", action(ctx, ActionReceiver.ACTION_DONE, next.id, DIGEST_ID + 1)).build())
+            .build()
+        ctx.getSystemService(NotificationManager::class.java).notify(DIGEST_ID, n)
+    }
+
+    private const val DIGEST_ID = 8
+
+    fun cancelDigest(ctx: Context) = cancel(ctx, DIGEST_ID)
+
     /** Aviso a la hora de una tarea: "Es hora de estudiar" + Hecho / Posponer. */
     /** Formato alarma: pantalla completa (también con el móvil bloqueado) hasta que la atiendas. */
     fun showAlarm(ctx: Context, task: Task, snoozeMin: Int) {

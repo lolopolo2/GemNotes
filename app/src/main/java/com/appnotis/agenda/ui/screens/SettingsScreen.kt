@@ -109,9 +109,9 @@ fun SettingsScreen(
                 PermRow("Leer notificaciones", "Para detectar planes en tus mensajes", perms.listener) { onPermission(Permissions.Kind.LISTENER) }
                 PermRow("Píldora en pantalla", "Accesibilidad: propone el recordatorio al instante, también dentro del chat", perms.accessibility) { onPermission(Permissions.Kind.ACCESSIBILITY) }
                 PermRow("Mostrar notificaciones", "Recordatorios y propuestas", perms.post) { onPermission(Permissions.Kind.POST) }
-                PermRow("Live Updates", "Barra de progreso en la pantalla de bloqueo", perms.promoted) { onPermission(Permissions.Kind.PROMOTED) }
+                if (s.liveEnabled) PermRow("Live Updates", "Barra de progreso en la pantalla de bloqueo", perms.promoted) { onPermission(Permissions.Kind.PROMOTED) }
                 PermRow("Alarmas exactas", "Para que el aviso suene a la hora justa", perms.exact) { onPermission(Permissions.Kind.EXACT) }
-                PermRow("Fotos (capturas)", "Para las capturas inteligentes", perms.media) { onPermission(Permissions.Kind.MEDIA) }
+                if (s.screenshotsEnabled) PermRow("Fotos (capturas)", "Para las capturas inteligentes", perms.media) { onPermission(Permissions.Kind.MEDIA) }
                 PermRow("Pantalla completa", "Para las tareas en formato alarma", perms.fullScreen) { onPermission(Permissions.Kind.FULLSCREEN) }
             }
         }
@@ -148,23 +148,28 @@ fun SettingsScreen(
                 PaletteRow(s.themeColor) { key -> onSettings { it.copy(themeColor = key) } }
             }
         }
-        item { Header("Avisos y Live Update") }
+        item { Header("Avisos") }
         item {
             GlassCard(Modifier.fillMaxWidth()) {
                 ToggleRow("Tareas nuevas como alarma", s.alarmByDefault) { v -> onSettings { it.copy(alarmByDefault = v) } }
                 Text("Alarma = pantalla completa con sonido hasta que la atiendas. Puedes cambiarlo en cada tarea al editarla.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
                 if (!perms.fullScreen) PermRow("Pantalla completa", "Necesario para el formato alarma", false) { onPermission(Permissions.Kind.FULLSCREEN) }
                 Spacer(Modifier.height(12.dp))
-                Text("Mostrar lo que te queda", color = Nx.Text, style = MaterialTheme.typography.bodyMedium)
-                Text("La Live Update aparece sola cada cierto tiempo (de 8:00 a 23:00, si te quedan tareas hoy). También al completar algo.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                Text("Recordarte lo que te queda", color = Nx.Text, style = MaterialTheme.typography.bodyMedium)
+                Text("Un aviso silencioso con tus tareas pendientes de hoy, cada cierto tiempo (de 8:00 a 23:00 y solo si te queda algo).", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
                 ChoiceChips(listOf(0 to "Nunca", 1 to "Cada hora", 2 to "Cada 2 h", 3 to "Cada 3 h", 4 to "Cada 4 h"), s.liveEveryHours) { v ->
                     onSettings { it.copy(liveEveryHours = v) }
                 }
+                Spacer(Modifier.height(12.dp))
+                ToggleRow("Usar Live Update", s.liveEnabled) { v -> onSettings { it.copy(liveEnabled = v) } }
+                Text("En vez del aviso normal, una barra de progreso en la barra de estado y la pantalla de bloqueo (también al completar algo).", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                if (s.liveEnabled) {
                 Spacer(Modifier.height(10.dp))
                 Text("Tiempo en pantalla", color = Nx.Text, style = MaterialTheme.typography.bodyMedium)
                 Text("Se queda hasta que la quites o hasta que pase este tiempo.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
                 ChoiceChips(listOf(15 to "15 s", 30 to "30 s", 60 to "1 min", 120 to "2 min", 300 to "5 min", 600 to "10 min", 900 to "15 min", 1800 to "30 min"), s.liveUpdateSeconds) { v ->
                     onSettings { it.copy(liveUpdateSeconds = v) }
+                }
                 }
                 Spacer(Modifier.height(10.dp))
                 Text("Posponer: ${s.snoozeMinutes} min", color = Nx.Text, style = MaterialTheme.typography.bodyMedium)
@@ -173,7 +178,7 @@ fun SettingsScreen(
                     valueRange = 1f..60f,
                     colors = SliderDefaults.colors(thumbColor = Nx.SoftBlue, activeTrackColor = Nx.Violet),
                 )
-                OutlinedButton(onClick = onTestLive) { Text("Probar Live Update") }
+                OutlinedButton(onClick = onTestLive) { Text(if (s.liveEnabled) "Probar Live Update" else "Probar aviso") }
             }
         }
         // ---- Limpiar agenda ----

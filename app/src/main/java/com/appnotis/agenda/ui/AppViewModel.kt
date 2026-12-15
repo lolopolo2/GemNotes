@@ -168,8 +168,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun downloadNano() = viewModelScope.launch { NanoEngine.download() }
 
     fun testLiveUpdate() {
-        if (LiveProgress.todayTasks(store.current.tasks).isEmpty()) toast("Añade alguna tarea para hoy primero")
-        else LiveProgress.show(ctx)
+        val today = LiveProgress.todayTasks(store.current.tasks)
+        if (today.none { !it.done }) toast("No te queda nada para hoy")
+        else if (store.current.settings.liveEnabled) LiveProgress.show(ctx)
+        else com.appnotis.agenda.notify.Notifier.showDayDigest(ctx, today)
     }
 
     fun testDetector(text: String) = viewModelScope.launch {

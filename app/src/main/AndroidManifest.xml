@@ -116,6 +116,22 @@
             android:taskAffinity=".bridge"
             android:theme="@style/Theme.AppNotis.Bridge" />
 
+        <!-- Widget de la pantalla de inicio -->
+        <receiver
+            android:name=".widget.GemWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/gem_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.WidgetTickReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".notify.ReminderReceiver"
             android:exported="false" />

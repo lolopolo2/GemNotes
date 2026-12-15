@@ -10,7 +10,8 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 
 /**
- * Muestra la Live Update cada X horas (ajustable) para recordarte lo que te queda hoy.
+ * Cada X horas (ajustable) te recuerda lo que te queda hoy: con la Live Update si está
+ * encendida o, si no, con una notificación normal y silenciosa.
  * Solo entre las 8:00 y las 23:00 y solo si hay tareas pendientes para hoy.
  */
 object LiveScheduler {
@@ -56,7 +57,10 @@ class LiveTickReceiver : BroadcastReceiver() {
         val ctx = context.applicationContext
         val today = LiveProgress.todayTasks(AppNotisApp.store.current.tasks)
         val hour = LocalDateTime.now().hour
-        if (hour in 8..22 && today.any { !it.done }) LiveProgress.show(ctx)
+        if (hour in 8..22 && today.any { !it.done }) {
+            // Con Live Update apagado, un aviso normal y silencioso con lo que te queda.
+            if (AppNotisApp.store.current.settings.liveEnabled) LiveProgress.show(ctx) else Notifier.showDayDigest(ctx, today)
+        }
         LiveScheduler.schedule(ctx)
     }
 }

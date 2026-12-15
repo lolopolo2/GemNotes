@@ -216,7 +216,7 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
                     onToggle = { vm.toggleDone(it) },
                     onEdit = { editing = it },
                     onOpenSuggestions = { tab = MainActivity.TAB_SUGGESTIONS },
-                    setupNeeded = !perms.allOk,
+                    setupNeeded = !perms.allOk(state.settings),
                     onSetup = { tab = MainActivity.TAB_SETTINGS },
                 )
                 MainActivity.TAB_SUGGESTIONS -> SuggestionsScreen(
@@ -262,7 +262,10 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
             AnimatedVisibility(tab == MainActivity.TAB_TODAY, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
                 ComposerPill { vm.resetComposer(); composerSeed = "" to Origin.MANUAL; composerOpen = true }
             }
-            GlassNavBar(tab, pendingSuggestions) { tab = it }
+            // Con las capturas apagadas, su pestaña no se muestra (y si estabas en ella, vuelves a Hoy).
+            val showCaptures = state.settings.screenshotsEnabled
+            LaunchedEffect(showCaptures) { if (!showCaptures && tab == MainActivity.TAB_CAPTURES) tab = MainActivity.TAB_TODAY }
+            GlassNavBar(tab, pendingSuggestions, navItems.filter { showCaptures || it.key != MainActivity.TAB_CAPTURES }) { tab = it }
         }
 
         // Aviso dentro de la app: píldora de cristal como el resto, que aparece y se va con un fundido.
@@ -329,7 +332,7 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
 private val tabOrder = listOf(MainActivity.TAB_TODAY, MainActivity.TAB_SUGGESTIONS, MainActivity.TAB_CAPTURES, MainActivity.TAB_SETTINGS)
 
 @Composable
-private fun GlassNavBar(selected: String, badge: Int, onSelect: (String) -> Unit) {
+private fun GlassNavBar(selected: String, badge: Int, items: List<NavItem>, onSelect: (String) -> Unit) {
     val shape = RoundedCornerShape(30.dp)
     Row(
         Modifier
@@ -339,7 +342,7 @@ private fun GlassNavBar(selected: String, badge: Int, onSelect: (String) -> Unit
             .padding(6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        navItems.forEach { item ->
+        items.forEach { item ->
             val sel = item.key == selected
             val pill by androidx.compose.animation.animateColorAsState(if (sel) Nx.AccentContainer else Color.Transparent, androidx.compose.animation.core.spring(stiffness = 600f), label = "nav")
             val bump by androidx.compose.animation.core.animateFloatAsState(if (sel) 1.08f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = 500f), label = "bump")

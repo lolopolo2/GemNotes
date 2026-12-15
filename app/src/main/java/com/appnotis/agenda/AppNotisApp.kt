@@ -13,6 +13,7 @@ class AppNotisApp : Application() {
         instance = this
         Channels.create(this)
         com.appnotis.agenda.notify.LiveScheduler.ensure(this)
+        com.appnotis.agenda.widget.WidgetUpdater.start(this)
     }
 
     companion object {

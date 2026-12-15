@@ -33,9 +33,15 @@ class Store(context: Context) {
     }.getOrElse { AppState() }
 
     /** Ajustes antiguos: la lista de apps pasa a ser solo WhatsApp (el resto, a mano en Ajustes). */
-    private fun migrate(s: AppState): AppState =
-        if (s.settings.appsVersion >= Settings.APPS_VERSION) s
-        else s.copy(settings = s.settings.copy(watchedApps = Settings.DEFAULT_WATCHED_APPS, appsVersion = Settings.APPS_VERSION))
+    private fun migrate(s: AppState): AppState {
+        var st = s.settings
+        if (st.appsVersion < Settings.APPS_VERSION)
+            st = st.copy(watchedApps = Settings.DEFAULT_WATCHED_APPS, appsVersion = Settings.APPS_VERSION)
+        // Live Update y capturas se apagan una sola vez; luego se pueden volver a encender en Ajustes.
+        if (st.featuresVersion < Settings.FEATURES_VERSION)
+            st = st.copy(screenshotsEnabled = false, liveEnabled = false, featuresVersion = Settings.FEATURES_VERSION)
+        return if (st == s.settings) s else s.copy(settings = st)
+    }
 
     suspend fun update(block: (AppState) -> AppState): AppState = mutex.withLock {
         val next = block(_state.value)

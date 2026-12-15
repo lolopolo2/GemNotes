@@ -54,6 +54,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-process:2.11.1")
 
+    // Widget de la pantalla de inicio
+    implementation("androidx.glance:glance-appwidget:1.2.0")
+
     // Desenfoque real de fondo (cristal esmerilado) para barras y paneles
     implementation("dev.chrisbanes.haze:haze:1.7.3")
     implementation("dev.chrisbanes.haze:haze-materials:1.7.3")

@@ -36,8 +36,8 @@ object Channels {
             description = "Propuestas de recordatorio a partir de tus mensajes y capturas"
         }
 
-        val live = NotificationChannel(LIVE, "Progreso del día (Live Update)", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "Barra en vivo con lo que te queda por hacer hoy"
+        val live = NotificationChannel(LIVE, "Lo que te queda hoy", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "Aviso silencioso cada cierto tiempo (o Live Update) con tus tareas pendientes de hoy"
             setSound(null, null)
             enableVibration(false)
         }

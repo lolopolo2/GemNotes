@@ -113,6 +113,8 @@ object Analyzer {
                 is Refined.Updated -> Unit
             }
         }
+        // Capturas desactivadas: no se vuelve a leer ninguna imagen guardada.
+        if (!store.current.settings.screenshotsEnabled) return
         val captures = store.current.captures.filter { !it.byNano }.take(10)
         for (c in captures) {
             val r = runCatching { analyzeCapture(ctx, Uri.parse(c.uri), c.takenAt, notify = false) }.getOrNull()

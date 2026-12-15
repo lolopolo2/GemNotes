@@ -24,7 +24,9 @@ object Permissions {
         val accessibility: Boolean = false,
         val fullScreen: Boolean = false,
     ) {
-        val allOk get() = listener && accessibility && post && promoted && exact && media
+        /** Lo imprescindible. Live Updates y Fotos solo cuentan si esas funciones están encendidas. */
+        fun allOk(s: com.appnotis.agenda.data.Settings) =
+            listener && accessibility && post && exact && (!s.liveEnabled || promoted) && (!s.screenshotsEnabled || media)
     }
 
     fun snapshot(ctx: Context): Snapshot {

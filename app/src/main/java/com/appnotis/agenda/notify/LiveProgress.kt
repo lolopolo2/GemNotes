@@ -35,6 +35,7 @@ object LiveProgress {
      */
     fun show(ctx: Context, focusTaskId: String? = null) {
         cycle?.cancel()
+        if (!AppNotisApp.store.current.settings.liveEnabled) { cancel(ctx); return }
         val seconds = AppNotisApp.store.current.settings.liveUpdateSeconds.coerceIn(15, 3600)
         val deadline = System.currentTimeMillis() + seconds * 1000L
         if (!post(ctx, focusTaskId, showCount = false, deadline = deadline)) return

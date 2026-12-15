@@ -40,7 +40,7 @@ class ActionReceiver : BroadcastReceiver() {
         val ctx = context.applicationContext
         async {
             when (intent.action) {
-                ACTION_DONE -> { com.appnotis.agenda.AlarmActivity.dismiss(id); TaskOps.setDone(ctx, id, true) }
+                ACTION_DONE -> { com.appnotis.agenda.AlarmActivity.dismiss(id); TaskOps.setDone(ctx, id, true); Notifier.cancelDigest(ctx) }
                 ACTION_SNOOZE -> { com.appnotis.agenda.AlarmActivity.dismiss(id); TaskOps.snooze(ctx, id) }
                 ACTION_ACCEPT -> TaskOps.acceptSuggestion(ctx, id, fromNotification = true)
                 ACTION_DISMISS -> TaskOps.dismissSuggestion(ctx, id)
