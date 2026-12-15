@@ -66,7 +66,7 @@ private fun glow(d: Dot, state: AiState, t: Float): Float {
         }
         AiState.DONE -> 0.85f
     }
-    return (falloff * 0.35f + 0.65f) * k.coerceIn(0f, 1f) * (0.35f + 0.65f * falloff)
+    return k.coerceIn(0f, 1f) * (0.5f + 0.5f * falloff)
 }
 
 /**
@@ -86,15 +86,16 @@ fun AiLoader(
     val tr = rememberInfiniteTransition(label = "ai")
     val t by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(period, easing = LinearEasing), RepeatMode.Restart), label = "t")
     val a = colors.first(); val b = colors.last()
+    val hi = MaterialTheme.colorScheme.onSurface
     Canvas(modifier.size(size)) {
         val cell = this.size.minDimension / density
         val half = this.size.minDimension / 2f
         dots.forEach { d ->
             val g = glow(d, state, t)
-            val c = lerp(a, b, ((d.x - d.y) / 4f + 0.5f).coerceIn(0f, 1f))
+            val c = lerp(lerp(a, b, ((d.x - d.y) / 4f + 0.5f).coerceIn(0f, 1f)), hi, 0.45f * g * g)
             drawCircle(
-                color = c.copy(alpha = (0.10f + 0.90f * g).coerceIn(0f, 1f)),
-                radius = cell * (0.16f + 0.24f * g),
+                color = c.copy(alpha = (0.22f + 0.78f * g).coerceIn(0f, 1f)),
+                radius = cell * (0.18f + 0.28f * g),
                 center = Offset(center.x + d.x * (half - cell / 2), center.y + d.y * (half - cell / 2)),
             )
         }
