@@ -44,6 +44,50 @@ object Signals {
         refresh(ctx)
     }
 
+    // ---- Avisos importantes ----
+
+    /** Aviso importante (en memoria; nunca se escribe en disco). */
+    data class Alert(
+        val kind: Kind,
+        /** "Llamada perdida", "BBVA"… */
+        val label: String,
+        /** Lo que se lee en grande: quién llamó o el movimiento. */
+        val title: String,
+        val detail: String?,
+        val app: String?,
+        val pkg: String?,
+        val at: Long,
+        val expiresAt: Long,
+        /** Clave de la notificación: si la quitas de la barra, se quita también del widget. */
+        val key: String? = null,
+    ) {
+        enum class Kind { TORCH, CALL, BANK, BATTERY }
+    }
+
+    private val alerts = java.util.concurrent.CopyOnWriteArrayList<Alert>()
+
+    fun alerts(now: Long = System.currentTimeMillis()): List<Alert> = alerts.filter { it.expiresAt > now }.sortedByDescending { it.at }
+
+    fun addAlert(ctx: Context, a: Alert) {
+        alerts.removeAll { (a.key != null && it.key == a.key) || it.expiresAt <= a.at }
+        alerts += a
+        while (alerts.size > 6) alerts.removeAt(0)
+        refresh(ctx)
+    }
+
+    /** La notificación ya no está (la abriste o la quitaste): fuera también del widget. */
+    fun removeAlertKey(ctx: Context, key: String) {
+        if (alerts.removeAll { it.key == key }) refresh(ctx)
+    }
+
+    /** "Ya está": quita el aviso que se ve (o todos si no se sabe cuál). */
+    fun dismissAlert(ctx: Context, at: Long? = null) {
+        val gone = if (at == null) alerts.toList() else alerts.filter { it.at == at }
+        if (gone.isEmpty()) return
+        alerts.removeAll(gone.toSet())
+        refresh(ctx)
+    }
+
     // ---- Al despertar ----
 
     /** Ventana "al despertar": desde cuándo dormías y hasta cuándo se enseña. */
@@ -110,7 +154,7 @@ object Signals {
 
     /** Próximo momento en que algo de aquí caduca solo (para que el widget cambie a su hora). */
     fun nextExpiry(ctx: Context, now: Long = System.currentTimeMillis()): Long? =
-        listOfNotNull(code(now)?.expiresAt, morning(ctx, now)?.until).minOrNull()
+        listOfNotNull(code(now)?.expiresAt, morning(ctx, now)?.until, alerts(now).minOfOrNull { it.expiresAt }).minOrNull()
 
     // ---- IA trabajando ----
 

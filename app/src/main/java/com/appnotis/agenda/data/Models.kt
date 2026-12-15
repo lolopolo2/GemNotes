@@ -102,6 +102,10 @@ data class Settings(
     val codesInWidget: Boolean = true,
     /** Guardar (en local) lo que llega con el móvil sin usar y resumirlo al despertar. */
     val nightDigest: Boolean = true,
+    /** Enseñar en el widget avisos importantes: llamadas perdidas, el banco, la linterna encendida, batería muy baja. */
+    val alertsInWidget: Boolean = true,
+    /** Leer (solo lectura, en local) los eventos de hoy y mañana del calendario del móvil. Necesita READ_CALENDAR. */
+    val calendar: Boolean = false,
 ) {
     companion object {
         /** Por ahora solo WhatsApp activado; el resto se puede activar en Ajustes. */

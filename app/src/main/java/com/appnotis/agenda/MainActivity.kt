@@ -166,6 +166,8 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
 
     LifecycleResumeEffect(Unit) {
         perms = Permissions.snapshot(ctx)
+        // Por si diste (o quitaste) el permiso del calendario desde los ajustes del sistema.
+        com.appnotis.agenda.calendar.CalendarRepo.start(ctx)
         vm.onForeground()
         onPauseOrDispose { }
     }

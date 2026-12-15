@@ -31,6 +31,8 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.runtime.collectAsState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -95,6 +97,11 @@ fun TodayScreen(
     val next = pendingToday.firstOrNull()
     val pendingSuggestions = state.suggestions.count { it.status == SuggestionStatus.PENDING }
 
+    // Eventos del calendario (solo si lo activaste en Ajustes): lo que queda de hoy y lo de mañana.
+    val events by com.appnotis.agenda.calendar.CalendarRepo.events.collectAsState()
+    val nowMs = System.currentTimeMillis()
+    val calToday = events.filter { it.date == today && (it.allDay || it.end > nowMs) }
+    val calTomorrow = events.filter { it.date == today.plusDays(1) }
     val tomorrow = state.tasks.filter { !it.done && it.dueAt != null && Fmt.date(it.dueAt) == today.plusDays(1) }.sortedBy { it.dueAt }
     val later = state.tasks.filter { !it.done && it.dueAt != null && Fmt.date(it.dueAt).isAfter(today.plusDays(1)) }.sortedBy { it.dueAt }
     val overdue = state.tasks.filter { !it.done && it.dueAt != null && Fmt.date(it.dueAt).isBefore(today) }.sortedBy { it.dueAt }
@@ -167,6 +174,7 @@ fun TodayScreen(
                         Text(
                             when {
                                 next != null -> "Siguiente: ${next.title}${next.dueAt?.let { " · ${Fmt.time(it)}" } ?: ""}"
+                                todayTasks.isEmpty() && calToday.isNotEmpty() -> calToday.first().let { e -> "En tu calendario: ${e.title}" + if (e.allDay) "" else " · ${Fmt.time(e.begin)}" }
                                 todayTasks.isEmpty() -> "Escribe abajo lo que necesites recordar"
                                 else -> "$doneToday de ${todayTasks.size} completadas"
                             },
@@ -202,6 +210,10 @@ fun TodayScreen(
                 Text("Termina de configurar GemNotes", style = MaterialTheme.typography.titleSmall, color = Nx.Text)
                 Text("Faltan permisos para leer mensajes, avisarte o mostrar la barra en vivo. Toca para revisarlos.", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
             }
+        }
+        if (calToday.isNotEmpty() || calTomorrow.isNotEmpty()) {
+            item { SectionHeader("En tu calendario") }
+            items(calToday + calTomorrow, key = { "cal-${it.id}-${it.begin}" }) { EventRow(it, tomorrow = it.date != today, modifier = Modifier.animateItem()) }
         }
         if (overdue.isNotEmpty()) {
             item { SectionHeader("Atrasadas", Nx.Pink) }
@@ -246,6 +258,35 @@ fun TodayScreen(
 @Composable
 private fun SectionHeader(text: String, color: Color = Nx.TextFaint) {
     Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = color, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
+}
+
+/** Un evento del calendario: solo se ve (tocarlo lo abre en tu app de calendario). */
+@Composable
+private fun EventRow(e: com.appnotis.agenda.calendar.CalendarRepo.Event, tomorrow: Boolean, modifier: Modifier = Modifier) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .pressScale(press, 0.97f)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Nx.Card)
+            .clickable(press, androidx.compose.material3.ripple()) { runCatching { ctx.startActivity(com.appnotis.agenda.calendar.CalendarRepo.openIntent(e.id)) } }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(4.dp).height(36.dp).clip(RoundedCornerShape(2.dp)).background(e.color?.let { Color(it) } ?: Nx.Blue))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(e.title, style = MaterialTheme.typography.bodyLarge, color = Nx.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(if (tomorrow) "Mañana" else null, if (e.allDay) "Todo el día" else "${Fmt.time(e.begin)} – ${Fmt.time(e.end)}", e.location).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = Nx.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(Icons.Outlined.Event, "Abrir en el calendario", tint = Nx.TextFaint, modifier = Modifier.size(18.dp))
+    }
 }
 
 @Composable

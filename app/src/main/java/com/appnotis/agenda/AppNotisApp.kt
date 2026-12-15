@@ -14,6 +14,14 @@ class AppNotisApp : Application() {
         Channels.create(this)
         com.appnotis.agenda.notify.LiveScheduler.ensure(this)
         com.appnotis.agenda.widget.WidgetUpdater.start(this)
+        // Linterna y batería (sin permisos) y calendario (si lo activas): para los avisos del widget.
+        com.appnotis.agenda.widget.Torch.start(this)
+        runCatching {
+            registerReceiver(object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: android.content.Context, i: android.content.Intent) = com.appnotis.agenda.widget.Battery.update(c.applicationContext, i)
+            }, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+        }
+        com.appnotis.agenda.calendar.CalendarRepo.start(this)
     }
 
     companion object {

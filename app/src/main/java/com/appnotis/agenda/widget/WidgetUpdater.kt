@@ -32,11 +32,16 @@ object WidgetUpdater {
     fun start(app: Context) {
         AppNotisApp.scope.launch {
             AppNotisApp.store.state
-                .map { s -> Triple(s.tasks, s.suggestions.filter { it.status == SuggestionStatus.PENDING }.map { it.id }, s.settings.widgetStyle) }
+                .map { s -> listOf(s.tasks, s.suggestions.filter { it.status == SuggestionStatus.PENDING }.map { it.id }, s.settings.widgetStyle, s.settings.alertsInWidget, s.settings.calendar) }
                 .distinctUntilChanged()
                 .drop(1) // el estado inicial ya lo pinta el propio widget
                 .debounce(600)
                 .collect { refresh(app) }
+        }
+        // Al activar o apagar el calendario, empieza (o deja) de leerlo.
+        AppNotisApp.scope.launch {
+            AppNotisApp.store.state.map { it.settings.calendar }.distinctUntilChanged().drop(1)
+                .collect { com.appnotis.agenda.calendar.CalendarRepo.start(app) }
         }
         scheduleNext(app)
     }
@@ -72,7 +77,11 @@ class WidgetTickReceiver : BroadcastReceiver() {
         val ctx = context.applicationContext
         val done = goAsync()
         AppNotisApp.scope.launch {
-            try { WidgetUpdater.refresh(ctx) } finally { done.finish() }
+            try {
+                // Cambio de día o de hora: relee el calendario (los eventos de hoy y mañana).
+                com.appnotis.agenda.calendar.CalendarRepo.refresh(ctx)
+                WidgetUpdater.refresh(ctx)
+            } finally { done.finish() }
         }
     }
 }
@@ -81,7 +90,8 @@ class WidgetTickReceiver : BroadcastReceiver() {
  * Solo en builds de depuración (el receptor no se exporta en release): fuerza un estado para
  * revisar el diseño en el móvil.
  *   adb shell am broadcast -n com.appnotis.agenda/.widget.WidgetDebugReceiver --es mode CODE
- * mode: CODE | MENTION | MORNING | NEXT | CLOSED | REAL; style: refinado | expressive
+ * mode: CODE | ALERT | MORNING | NEXT | CLOSED | REAL; style: refinado | expressive
+ * torch true|false (enciende o apaga la linterna de verdad), battery 8 (-1 = la real), seedCal true|false
  */
 class WidgetDebugReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -115,6 +125,15 @@ class WidgetDebugReceiver : BroadcastReceiver() {
                 // Solo depuración: --es layout brief|square|full|auto para ver cada diseño sin redimensionar.
                 if (intent.hasExtra("briefPage")) { WidgetLayoutOverride.briefPage = intent.getIntExtra("briefPage", -1).takeIf { it >= 0 }; Signals.version.value++ }
                 if (intent.hasExtra("flipMs")) { WidgetLayoutOverride.flipMs = intent.getIntExtra("flipMs", -1).takeIf { it > 0 }; Signals.version.value++ }
+                // Linterna (de verdad), batería fingida y eventos de ejemplo, para probar los avisos.
+                if (intent.hasExtra("torch")) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { Torch.set(ctx, intent.getBooleanExtra("torch", false)) }
+                if (intent.hasExtra("torchFake")) { Torch.debugOn = intent.getBooleanExtra("torchFake", false); Signals.refresh(ctx) }
+                if (intent.hasExtra("battery")) { Battery.debugLevel = intent.getIntExtra("battery", -1).takeIf { it >= 0 }; Battery.update(ctx) }
+                if (intent.hasExtra("seedCal")) {
+                    com.appnotis.agenda.calendar.CalendarRepo.debugEvents = if (intent.getBooleanExtra("seedCal", false)) com.appnotis.agenda.calendar.CalendarRepo.sample() else null
+                    com.appnotis.agenda.calendar.CalendarRepo.refresh(ctx)
+                }
+                if (intent.getBooleanExtra("clearAlerts", false)) Signals.dismissAlert(ctx)
                 intent.getStringExtra("layout")?.let { WidgetLayoutOverride.value = it.takeIf { v -> v != "auto" }; Signals.version.value++ }
                 intent.getStringExtra("ai")?.let { if (it.isEmpty()) Signals.aiEnd() else Signals.aiStart(it) }
                 if (intent.getBooleanExtra("seed", false)) {

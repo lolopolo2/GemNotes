@@ -47,11 +47,7 @@ private val SGlass = ColorProvider(R.color.widget_glass)
 @Composable
 fun SquareContent(ctx: Context, m: WidgetModel, expressive: Boolean) {
     val c = GlanceTheme.colors
-    val tab = when (m.mode) {
-        WidgetModel.Mode.MORNING -> MainActivity.TAB_NIGHT
-        WidgetModel.Mode.MENTION -> MainActivity.TAB_SUGGESTIONS
-        else -> null
-    }
+    val tab = if (m.mode == WidgetModel.Mode.MORNING) MainActivity.TAB_NIGHT else null
     Box(
         GlanceModifier
             .fillMaxSize()
@@ -67,9 +63,9 @@ fun SquareContent(ctx: Context, m: WidgetModel, expressive: Boolean) {
         Column(GlanceModifier.fillMaxSize().padding(16.dp)) {
             when (m.mode) {
                 WidgetModel.Mode.CODE -> SCode(m)
-                WidgetModel.Mode.MENTION -> SMention(ctx, m)
+                WidgetModel.Mode.ALERT -> SAlert(ctx, m)
                 WidgetModel.Mode.MORNING -> SMorning(m)
-                WidgetModel.Mode.NEXT -> if (m.focus != null) SNext(m, expressive) else SClosed(m)
+                WidgetModel.Mode.NEXT -> if (m.focus != null) SNext(ctx, m, expressive) else SClosed(m)
                 WidgetModel.Mode.CLOSED -> SClosed(m)
             }
         }
@@ -131,15 +127,16 @@ private fun SButton(label: String, action: Action, icon: Int? = null) {
 }
 
 @Composable
-private fun ColumnScope.SNext(m: WidgetModel, expressive: Boolean) {
+private fun ColumnScope.SNext(ctx: Context, m: WidgetModel, expressive: Boolean) {
     val c = GlanceTheme.colors
     val f = m.focus ?: return
     val tag = when {
         f.overdue -> "Se te pasó"
+        f.isEvent -> "Calendario"
         m.level == WidgetModel.Level.SOON -> "Ahora"
         else -> "Lo siguiente"
     }
-    // Arriba: etiqueta y hora grande; a la derecha, el botón de hecho.
+    // Arriba: etiqueta y hora grande; a la derecha, el botón de hecho (o el icono del calendario).
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Column(GlanceModifier.defaultWeight()) {
             SLabel(tag, strong = f.overdue)
@@ -149,7 +146,7 @@ private fun ColumnScope.SNext(m: WidgetModel, expressive: Boolean) {
                 style = TextStyle(color = c.onSurface, fontSize = 32.sp, fontWeight = FontWeight.Bold),
             )
         }
-        SDone(f.id, expressive)
+        if (f.isEvent) SEventBadge(ctx, f) else SDone(f.id, expressive)
     }
     Spacer(GlanceModifier.defaultWeight())
     Text(f.title, maxLines = 2, style = TextStyle(color = c.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium))
@@ -174,17 +171,42 @@ private fun ColumnScope.SCode(m: WidgetModel) {
 }
 
 @Composable
-private fun ColumnScope.SMention(ctx: Context, m: WidgetModel) {
+private fun SEventBadge(ctx: Context, f: WidgetModel.Item) {
     val c = GlanceTheme.colors
-    val x = m.mention ?: return
-    SLabel(listOfNotNull(x.app, x.from).joinToString(" · "))
+    Box(
+        GlanceModifier.size(TOUCH).clickable(openItem(ctx, f)).semantics { contentDescription = "Abrir en el calendario" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(GlanceModifier.size(40.dp).background(c.secondaryContainer).cornerRadius(14.dp), contentAlignment = Alignment.Center) {
+            Image(ImageProvider(R.drawable.ic_w_event), null, GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(c.onSecondaryContainer))
+        }
+    }
+}
+
+/** Aviso importante: qué es, lo que se lee en grande y un botón (Apagar, Llamar, Ver, Ahorro). */
+@Composable
+private fun ColumnScope.SAlert(ctx: Context, m: WidgetModel) {
+    val c = GlanceTheme.colors
+    val a = m.alerts.firstOrNull() ?: return
+    val strong = a.kind != Signals.Alert.Kind.BANK
+    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Image(ImageProvider(a.icon()), null, GlanceModifier.size(18.dp), colorFilter = ColorFilter.tint(if (strong) c.error else c.primary))
+        Spacer(GlanceModifier.width(7.dp))
+        Text(
+            a.label,
+            maxLines = 1, style = TextStyle(color = if (strong) c.error else c.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+        )
+    }
     Spacer(GlanceModifier.height(8.dp))
-    Text(x.text, maxLines = 3, style = TextStyle(color = c.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium))
+    Text(a.title, maxLines = 3, style = TextStyle(color = c.onSurface, fontSize = if (a.title.length > 28) 16.sp else 20.sp, fontWeight = FontWeight.Bold))
+    val live = a.kind == Signals.Alert.Kind.TORCH || a.kind == Signals.Alert.Kind.BATTERY
+    listOfNotNull(a.detail, if (live) null else a.agoLabel()).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { SSub(it, 2) }
     Spacer(GlanceModifier.defaultWeight())
-    if (x.plan != null) SButton(
-        "Guardar plan",
-        if (x.suggestionId.isEmpty()) openApp(ctx, MainActivity.TAB_SUGGESTIONS) else acceptAction(x.suggestionId),
-    ) else SSub(x.ago)
+    if (m.alerts.size > 1) {
+        SSub(if (m.alerts.size == 2) "+1 aviso más" else "+${m.alerts.size - 1} avisos más")
+        Spacer(GlanceModifier.height(6.dp))
+    }
+    SButton(a.actionLabel(), alertAction(ctx, a), a.icon())
 }
 
 @Composable

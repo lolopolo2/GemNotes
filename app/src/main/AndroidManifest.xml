@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Opcional (se activa en Ajustes): leer, sin cambiar nada, los eventos de hoy y mañana del calendario. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
 
     <!-- Para mostrar en Ajustes las apps de mensajería instaladas -->
     <queries>

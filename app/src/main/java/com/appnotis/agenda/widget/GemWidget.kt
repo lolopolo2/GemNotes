@@ -184,6 +184,62 @@ class AcceptPlanAction : ActionCallback {
     }
 }
 
+val ALERT_AT = ActionParameters.Key<Long>("alertAt")
+
+/** "Apagar": apaga la linterna (sin permisos: Android deja que cualquier app la apague). */
+class TorchOffAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) =
+        withContext(Dispatchers.Main) { Torch.off(context) }
+}
+
+/** "Ya está" en un aviso: se quita del widget (la notificación sigue en la barra). */
+class DismissAlertAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) =
+        Signals.dismissAlert(context, parameters[ALERT_AT])
+}
+
+fun dismissAlertAction(a: Signals.Alert): Action = actionRunCallback<DismissAlertAction>(actionParametersOf(ALERT_AT to a.at))
+
+/** Lo que hace tocar un aviso: apagar la linterna, abrir el teléfono o el banco, o el ahorro de batería. */
+fun alertAction(ctx: Context, a: Signals.Alert): Action = when (a.kind) {
+    Signals.Alert.Kind.TORCH -> actionRunCallback<TorchOffAction>()
+    Signals.Alert.Kind.BATTERY -> actionStartActivity(
+        Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+    else -> a.pkg?.let { ctx.packageManager.getLaunchIntentForPackage(it) }
+        ?.let { actionStartActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        ?: if (a.kind == Signals.Alert.Kind.CALL) actionStartActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) else openApp(ctx)
+}
+
+/** Texto del botón principal de un aviso. */
+fun Signals.Alert.actionLabel(): String = when (kind) {
+    Signals.Alert.Kind.TORCH -> "Apagar"
+    Signals.Alert.Kind.CALL -> "Llamar"
+    Signals.Alert.Kind.BANK -> "Ver"
+    Signals.Alert.Kind.BATTERY -> "Ahorro"
+}
+
+fun Signals.Alert.icon(): Int = when (kind) {
+    Signals.Alert.Kind.TORCH -> com.appnotis.agenda.R.drawable.ic_w_flashlight
+    Signals.Alert.Kind.CALL -> com.appnotis.agenda.R.drawable.ic_w_call_missed
+    Signals.Alert.Kind.BANK -> com.appnotis.agenda.R.drawable.ic_w_bank
+    Signals.Alert.Kind.BATTERY -> com.appnotis.agenda.R.drawable.ic_w_battery
+}
+
+/** "ahora", "hace 5 min", "hace 2 h". */
+fun Signals.Alert.agoLabel(now: Long = System.currentTimeMillis()): String {
+    val ms = now - at
+    return when {
+        ms < 60_000 -> "ahora"
+        ms < 3_600_000 -> "hace ${ms / 60_000} min"
+        else -> "hace ${ms / 3_600_000} h"
+    }
+}
+
+/** Abre un evento del calendario (o la app, si no es un evento). */
+fun openItem(ctx: Context, i: WidgetModel.Item): Action =
+    i.eventId?.let { actionStartActivity(com.appnotis.agenda.calendar.CalendarRepo.openIntent(it)) } ?: openApp(ctx)
+
 /** Cierra el resumen "Mientras dormías". */
 class DismissMorningAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) =
@@ -221,16 +277,24 @@ object WidgetPreview {
 
     fun model(ctx: Context, state: com.appnotis.agenda.data.AppState): WidgetModel {
         val now = System.currentTimeMillis()
-        val real = WidgetModel.from(state, now, Signals.code(now), Signals.morning(ctx, now), com.appnotis.agenda.digest.NightDigest.current(ctx))
+        val real = WidgetModel.from(
+            state, now, Signals.code(now), Signals.morning(ctx, now), com.appnotis.agenda.digest.NightDigest.current(ctx),
+            alerts = if (state.settings.alertsInWidget) Signals.alerts(now) else emptyList(),
+            torchOn = state.settings.alertsInWidget && Torch.isOn,
+            batteryLow = Battery.lowLevel.takeIf { state.settings.alertsInWidget },
+            events = com.appnotis.agenda.calendar.CalendarRepo.events.value,
+        )
         return when (forced) {
             null -> real
-            WidgetModel.Mode.MENTION -> real.copy(
-                mode = WidgetModel.Mode.MENTION,
-                mention = real.mention ?: WidgetModel.Mention(
-                    suggestionId = "", isMention = true, app = "WhatsApp", appPackage = null,
-                    from = "Carlos · Pádel jueves", text = "@David ¿llevas tú las bolas? Somos 4 a las 19:30",
-                    plan = "jueves 19:30", ago = "ahora",
-                ),
+            WidgetModel.Mode.ALERT -> real.copy(
+                mode = WidgetModel.Mode.ALERT,
+                level = WidgetModel.Level.CRITICAL,
+                alerts = real.alerts.ifEmpty {
+                    listOf(
+                        Signals.Alert(Signals.Alert.Kind.CALL, "Llamada perdida", "Mamá", null, "Teléfono", "com.google.android.dialer", now - 4 * 60_000, now + 3_600_000),
+                        Signals.Alert(Signals.Alert.Kind.BANK, "BBVA", "Cargo de 54,90 € en NETFLIX.COM", "Tarjeta ··4821", "BBVA", "com.bbva.bbvacontigo", now - 12 * 60_000, now + 3_600_000),
+                    )
+                },
             )
             WidgetModel.Mode.MORNING -> real.copy(
                 mode = WidgetModel.Mode.MORNING,

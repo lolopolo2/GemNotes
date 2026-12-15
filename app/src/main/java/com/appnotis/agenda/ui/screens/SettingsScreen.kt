@@ -173,6 +173,33 @@ fun SettingsScreen(
                     )
                 }
                 item {
+                    ToggleRow("Avisos importantes", s.alertsInWidget) { v -> onSettings { it.copy(alertsInWidget = v) } }
+                    Text(
+                        "Llamadas perdidas, movimientos y alertas del banco, la linterna encendida (con un botón para apagarla) y la batería casi agotada salen en el widget antes que tu día. Se detectan con reglas en el móvil, solo en memoria, y se quitan solos al quitar la notificación.",
+                        color = Nx.TextFaint, style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                item {
+                    // Permiso opcional: solo se pide al activar el interruptor.
+                    var calOk by remember { mutableStateOf(com.appnotis.agenda.calendar.CalendarRepo.granted(ctx)) }
+                    val askCal = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+                        calOk = ok
+                        if (ok) onSettings { it.copy(calendar = true) }
+                        else android.widget.Toast.makeText(ctx, "Sin permiso no puedo leer el calendario. Puedes darlo en Ajustes del sistema > Apps > GemNotes > Permisos.", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                    ToggleRow("Eventos del calendario", s.calendar && calOk) { v ->
+                        when {
+                            !v -> onSettings { it.copy(calendar = false) }
+                            com.appnotis.agenda.calendar.CalendarRepo.granted(ctx) -> { calOk = true; onSettings { it.copy(calendar = true) } }
+                            else -> askCal.launch(android.Manifest.permission.READ_CALENDAR)
+                        }
+                    }
+                    Text(
+                        "Lee los eventos de hoy y mañana de tu calendario (Google Calendar y los demás del móvil) para enseñarlos en Hoy y en los widgets, ordenados con tus tareas. Pide el permiso «Calendario»: solo lectura, no cambia nada y no sale del móvil.",
+                        color = Nx.TextFaint, style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                item {
                     ToggleRow("Resumen al despertar", s.nightDigest) { v -> onSettings { it.copy(nightDigest = v) } }
                     Text(
                         "Con la pantalla apagada, guarda el texto de los avisos que llegan. Si pasas 5 horas o más sin usar el móvil, al desbloquearlo el widget te resume lo importante (con Gemini Nano al abrir la app). Todo se queda en el móvil y se borra solo en un día y medio.",

@@ -8,6 +8,7 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import com.appnotis.agenda.AppNotisApp
 import com.appnotis.agenda.ai.Analyzer
+import com.appnotis.agenda.widget.AlertDetector
 import com.appnotis.agenda.widget.OtpDetector
 import com.appnotis.agenda.widget.Signals
 import kotlinx.coroutines.launch
@@ -61,6 +62,9 @@ class NotisListenerService : NotificationListenerService() {
         if (sbn.packageName == packageName) return
         // Un mensaje con un código de verificación no es un plan: se enseña en el widget y ya.
         if (settings.codesInWidget && findCode(sbn)) return
+        // Llamadas perdidas y avisos del banco: al widget (solo en memoria; se quitan al quitar la notificación).
+        if (settings.alertsInWidget) AlertDetector.find(sbn.packageName, label(sbn.packageName), sbn.notification, sbn.postTime)
+            ?.let { Signals.addAlert(applicationContext, it.copy(key = sbn.key)) }
         // Con la pantalla apagada, todo aviso va al buzón nocturno para el resumen al despertar.
         if (settings.nightDigest && Signals.asleepSince(applicationContext) != null) collectNight(sbn)
         // En builds de depuración aceptamos también "adb shell cmd notification post" para probar.
@@ -81,6 +85,10 @@ class NotisListenerService : NotificationListenerService() {
             runCatching { Analyzer.analyzeMessage(applicationContext, appLabel, sender, text) }
                 .onFailure { Log.w(TAG, "Fallo analizando", it) }
         }
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        Signals.removeAlertKey(applicationContext, sbn.key)
     }
 
     /**

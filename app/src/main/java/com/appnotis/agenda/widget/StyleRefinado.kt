@@ -67,9 +67,9 @@ fun RefinadoContent(ctx: Context, m: WidgetModel, compact: Boolean) {
         Column(GlanceModifier.fillMaxSize().padding(if (compact) 14.dp else 18.dp)) {
             when (m.mode) {
                 WidgetModel.Mode.CODE -> RCode(m, compact)
-                WidgetModel.Mode.MENTION -> RMention(ctx, m, compact)
+                WidgetModel.Mode.ALERT -> RAlert(ctx, m, compact)
                 WidgetModel.Mode.MORNING -> if (m.digest != null) RDigest(ctx, m, m.digest, compact) else RMorning(m, compact)
-                WidgetModel.Mode.NEXT -> if (m.focus != null) RNext(m, compact) else RClosed(ctx, m, compact)
+                WidgetModel.Mode.NEXT -> if (m.focus != null) RNext(ctx, m, compact) else RClosed(ctx, m, compact)
                 WidgetModel.Mode.CLOSED -> RClosed(ctx, m, compact)
             }
         }
@@ -175,7 +175,7 @@ private fun RTimeRow(i: WidgetModel.Item, modifier: GlanceModifier = GlanceModif
     val c = GlanceTheme.colors
     Row(modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            i.time ?: "—", maxLines = 1,
+            i.time ?: if (i.isEvent) "Hoy" else "—", maxLines = 1,
             style = TextStyle(color = c.primary, fontSize = 14.sp, fontWeight = FontWeight.Bold),
             modifier = GlanceModifier.width(52.dp),
         )
@@ -186,11 +186,12 @@ private fun RTimeRow(i: WidgetModel.Item, modifier: GlanceModifier = GlanceModif
 // ---------------------------------------------------------------- estados
 
 @Composable
-private fun androidx.glance.layout.ColumnScope.RNext(m: WidgetModel, compact: Boolean) {
+private fun androidx.glance.layout.ColumnScope.RNext(ctx: Context, m: WidgetModel, compact: Boolean) {
     val c = GlanceTheme.colors
     val f = m.focus ?: return
     val label = when {
         f.overdue -> "Se te pasó"
+        f.isEvent -> "Calendario"
         m.level == WidgetModel.Level.SOON -> "Ahora"
         else -> "Lo siguiente"
     }
@@ -203,7 +204,14 @@ private fun androidx.glance.layout.ColumnScope.RNext(m: WidgetModel, compact: Bo
             if (sub.isNotEmpty()) RSub(sub)
         }
         Spacer(GlanceModifier.width(10.dp))
-        RDone(f.id)
+        if (f.isEvent) Box(
+            GlanceModifier.size(TOUCH).clickable(openItem(ctx, f)).semantics { contentDescription = "Abrir en el calendario" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(GlanceModifier.size(42.dp).background(c.secondaryContainer).cornerRadius(21.dp), contentAlignment = Alignment.Center) {
+                Image(ImageProvider(R.drawable.ic_w_event), null, GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(c.onSecondaryContainer))
+            }
+        } else RDone(f.id)
     }
     if (!compact && m.context != null) {
         Spacer(GlanceModifier.height(12.dp))
@@ -217,7 +225,7 @@ private fun androidx.glance.layout.ColumnScope.RNext(m: WidgetModel, compact: Bo
         }
     }
     // Si ya toca o se pasó, lo útil es poder moverla; si no, lo que viene después.
-    if (f.overdue || m.level == WidgetModel.Level.SOON) {
+    if (!f.isEvent && (f.overdue || m.level == WidgetModel.Level.SOON)) {
         if (compact) Spacer(GlanceModifier.height(8.dp)) else RDivider()
         RPostpone(f.id)
         return
@@ -257,29 +265,33 @@ private fun androidx.glance.layout.ColumnScope.RCode(m: WidgetModel, compact: Bo
 }
 
 @Composable
-private fun androidx.glance.layout.ColumnScope.RMention(ctx: Context, m: WidgetModel, compact: Boolean) {
+private fun androidx.glance.layout.ColumnScope.RAlert(ctx: Context, m: WidgetModel, compact: Boolean) {
     val c = GlanceTheme.colors
-    val x = m.mention ?: return
-    RHeader(if (x.isMention) "Te han mencionado" else "Plan en un mensaje", "${x.app} · ${x.ago}")
-    Spacer(GlanceModifier.height(10.dp))
-    Column(GlanceModifier.fillMaxWidth().background(Line).cornerRadius(20.dp).padding(horizontal = 14.dp, vertical = 10.dp)) {
-        if (x.from != null) Text(x.from, maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Bold))
-        Text(x.text, maxLines = if (compact) 1 else 3, style = TextStyle(color = c.onSurface, fontSize = 16.sp))
+    val a = m.alerts.firstOrNull() ?: return
+    val live = a.kind == Signals.Alert.Kind.TORCH || a.kind == Signals.Alert.Kind.BATTERY
+    RHeader(a.label, if (live) null else listOfNotNull(a.app?.takeIf { it != a.label }, a.agoLabel()).joinToString(" · "))
+    Spacer(GlanceModifier.height(if (compact) 8.dp else 12.dp))
+    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Image(ImageProvider(a.icon()), null, GlanceModifier.size(if (compact) 22.dp else 26.dp), colorFilter = ColorFilter.tint(if (a.kind == Signals.Alert.Kind.BANK) c.primary else c.error))
+        Spacer(GlanceModifier.width(10.dp))
+        Column(GlanceModifier.defaultWeight()) {
+            RTitle(a.title, if (compact) 19.sp else 22.sp, if (compact) 1 else 2)
+            a.detail?.let { RSub(it) }
+        }
     }
-    if (!compact && x.plan != null) {
-        Spacer(GlanceModifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(ImageProvider(R.drawable.ic_sparkle), null, GlanceModifier.size(14.dp), colorFilter = ColorFilter.tint(c.primary))
-            Spacer(GlanceModifier.width(6.dp))
-            Text("Plan detectado: ", style = TextStyle(color = c.onSurface, fontSize = 14.sp))
-            Text(x.plan, maxLines = 1, style = TextStyle(color = c.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold))
+    if (!compact && m.alerts.size > 1) {
+        Spacer(GlanceModifier.height(6.dp))
+        m.alerts.drop(1).take(2).forEach { o ->
+            Text("${o.label}: ${o.title}", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp))
         }
     }
     RDivider()
     Row(verticalAlignment = Alignment.CenterVertically) {
-        RPrimary("Guardar plan", if (x.suggestionId.isEmpty()) openApp(ctx, MainActivity.TAB_SUGGESTIONS) else acceptAction(x.suggestionId))
-        Spacer(GlanceModifier.width(8.dp))
-        RSecondary("Abrir chat", openSource(ctx, x.app))
+        RPrimary(a.actionLabel(), alertAction(ctx, a), a.icon())
+        if (!live) {
+            Spacer(GlanceModifier.width(8.dp))
+            RSecondary("Ya está", dismissAlertAction(a))
+        }
     }
 }
 
@@ -309,7 +321,7 @@ private fun androidx.glance.layout.ColumnScope.RMorning(m: WidgetModel, compact:
             modifier = GlanceModifier.defaultWeight(),
         )
         val f = m.focus
-        if (f != null && f.isToday) RDone(f.id, 36.dp)
+        if (f != null && f.isToday && !f.isEvent) RDone(f.id, 36.dp)
         else RSecondary("Vale", actionRunCallback<DismissMorningAction>())
     }
 }
