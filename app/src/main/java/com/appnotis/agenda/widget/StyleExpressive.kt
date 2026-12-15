@@ -7,6 +7,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
+import androidx.glance.semantics.semantics
+import androidx.glance.semantics.contentDescription
 import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
@@ -128,9 +130,15 @@ private fun ESecondary(label: String, action: Action, modifier: GlanceModifier =
 /** Botón de hecho con forma de galleta. */
 @Composable
 private fun ECookieDone(id: String, size: Dp, bg: ColorProvider, fg: ColorProvider) {
-    Box(GlanceModifier.size(size).clickable(doneAction(id)), contentAlignment = Alignment.Center) {
-        Image(ImageProvider(R.drawable.shape_cookie9), "Hecho", GlanceModifier.size(size), colorFilter = ColorFilter.tint(bg))
-        Image(ImageProvider(R.drawable.ic_widget_check), null, GlanceModifier.size(size * 0.42f), colorFilter = ColorFilter.tint(fg))
+    // La zona que responde al toque mide al menos 48 dp aunque la galleta sea más pequeña.
+    Box(
+        GlanceModifier.size(maxOf(size, TOUCH)).clickable(doneAction(id)).semantics { contentDescription = "Marcar como hecha" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(GlanceModifier.size(size), contentAlignment = Alignment.Center) {
+            Image(ImageProvider(R.drawable.shape_cookie9), null, GlanceModifier.size(size), colorFilter = ColorFilter.tint(bg))
+            Image(ImageProvider(R.drawable.ic_widget_check), null, GlanceModifier.size(size * 0.42f), colorFilter = ColorFilter.tint(fg))
+        }
     }
 }
 
@@ -155,10 +163,11 @@ private fun EChip(i: WidgetModel.Item, modifier: GlanceModifier = GlanceModifier
 private fun EPostpone(id: String) {
     val c = GlanceTheme.colors
     Row(GlanceModifier.fillMaxWidth()) {
-        listOf("+15 min" to "15m", "+1 h" to "1h", "Mañana" to "tomorrow").forEachIndexed { k, (label, how) ->
+        POSTPONE_OPTIONS.forEachIndexed { k, (label, how, spoken) ->
             if (k > 0) Spacer(GlanceModifier.width(6.dp))
             Box(
-                GlanceModifier.defaultWeight().height(38.dp).background(c.secondaryContainer).cornerRadius(16.dp).clickable(postponeAction(id, how)),
+                GlanceModifier.defaultWeight().height(44.dp).background(c.secondaryContainer).cornerRadius(16.dp)
+                    .clickable(postponeAction(id, how)).semantics { contentDescription = spoken },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(label, maxLines = 1, style = TextStyle(color = c.onSecondaryContainer, fontSize = 14.sp, fontWeight = FontWeight.Medium))

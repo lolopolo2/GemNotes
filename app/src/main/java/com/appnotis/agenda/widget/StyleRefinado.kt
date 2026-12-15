@@ -8,6 +8,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
+import androidx.glance.semantics.semantics
+import androidx.glance.semantics.contentDescription
 import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
@@ -111,7 +113,7 @@ private fun androidx.glance.layout.ColumnScope.RDivider() {
 private fun RPrimary(label: String, action: Action, icon: Int? = null) {
     val c = GlanceTheme.colors
     Row(
-        GlanceModifier.height(40.dp).background(c.inverseSurface).cornerRadius(20.dp).padding(horizontal = 16.dp).clickable(action),
+        GlanceModifier.height(44.dp).background(c.inverseSurface).cornerRadius(22.dp).padding(horizontal = 16.dp).clickable(action),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -127,7 +129,7 @@ private fun RPrimary(label: String, action: Action, icon: Int? = null) {
 private fun RSecondary(label: String, action: Action) {
     val c = GlanceTheme.colors
     Box(
-        GlanceModifier.height(40.dp).background(Soft).cornerRadius(20.dp).padding(horizontal = 16.dp).clickable(action),
+        GlanceModifier.height(44.dp).background(Soft).cornerRadius(22.dp).padding(horizontal = 16.dp).clickable(action),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, maxLines = 1, style = TextStyle(color = c.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold))
@@ -138,11 +140,14 @@ private fun RSecondary(label: String, action: Action) {
 @Composable
 private fun RDone(id: String, size: Dp = 46.dp) {
     val c = GlanceTheme.colors
+    // La zona que responde al toque mide al menos 48 dp aunque el círculo sea más pequeño.
     Box(
-        GlanceModifier.size(size).background(c.primary).cornerRadius(size / 2).clickable(doneAction(id)),
+        GlanceModifier.size(maxOf(size, TOUCH)).clickable(doneAction(id)).semantics { contentDescription = "Marcar como hecha" },
         contentAlignment = Alignment.Center,
     ) {
-        Image(ImageProvider(R.drawable.ic_widget_check), "Hecho", GlanceModifier.size(size * 0.45f), colorFilter = ColorFilter.tint(c.onPrimary))
+        Box(GlanceModifier.size(size).background(c.primary).cornerRadius(size / 2), contentAlignment = Alignment.Center) {
+            Image(ImageProvider(R.drawable.ic_widget_check), null, GlanceModifier.size(size * 0.45f), colorFilter = ColorFilter.tint(c.onPrimary))
+        }
     }
 }
 
@@ -151,10 +156,11 @@ private fun RDone(id: String, size: Dp = 46.dp) {
 private fun RPostpone(id: String) {
     val c = GlanceTheme.colors
     Row(GlanceModifier.fillMaxWidth()) {
-        listOf("+15 min" to "15m", "+1 h" to "1h", "Mañana" to "tomorrow").forEachIndexed { k, (label, how) ->
+        POSTPONE_OPTIONS.forEachIndexed { k, (label, how, spoken) ->
             if (k > 0) Spacer(GlanceModifier.width(6.dp))
             Box(
-                GlanceModifier.defaultWeight().height(34.dp).background(Soft).cornerRadius(17.dp).clickable(postponeAction(id, how)),
+                GlanceModifier.defaultWeight().height(44.dp).background(Soft).cornerRadius(22.dp)
+                    .clickable(postponeAction(id, how)).semantics { contentDescription = spoken },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(label, maxLines = 1, style = TextStyle(color = c.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold))

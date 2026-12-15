@@ -31,14 +31,55 @@ enum class AiState { IDLE, THINKING, SEARCHING, READING, DONE }
 /** Un punto de la retícula en forma de estrella (coordenadas -1..1). */
 private class Dot(val x: Float, val y: Float, val edge: Float, val seed: Float)
 
-/** Estrella de cuatro puntas hecha de puntos (lados cóncavos, como el destello de Gemini). */
+/** Curvatura del destello: puntas finas y cuerpo redondeado, como la estrella de Gemini. */
+private const val BODY = 0.55f
+
+/** Borde del destello en el primer cuadrante: para una x (0..1) devuelve la y del borde (curva de Bézier). */
+private val bound: FloatArray = run {
+    // Curva de (0,1) a (1,0) con controles (0,BODY) y (BODY,0): tangentes en los ejes → puntas afiladas.
+    val xs = FloatArray(129); val ys = FloatArray(129)
+    for (k in 0..128) {
+        val t = k / 128f; val u = 1 - t
+        xs[k] = 3 * u * t * t * BODY + t * t * t
+        ys[k] = u * u * u + 3 * u * u * t * BODY
+    }
+    FloatArray(101) { i ->
+        val x = i / 100f
+        var k = 0
+        while (k < 127 && xs[k + 1] < x) k++
+        val f = ((x - xs[k]) / (xs[k + 1] - xs[k]).coerceAtLeast(1e-6f)).coerceIn(0f, 1f)
+        ys[k] + (ys[k + 1] - ys[k]) * f
+    }
+}
+
+private fun edgeY(ax: Float): Float = bound[(ax.coerceIn(0f, 1f) * 100).toInt()]
+
+/** 0 en el centro, 1 justo en el borde del destello (más de 1: fuera). */
+private fun edgeOf(x: Float, y: Float): Float {
+    val ax = abs(x); val ay = abs(y)
+    if (ax > 1f || ay > 1f) return 2f
+    return maxOf(ay / edgeY(ax).coerceAtLeast(1e-3f), ax / edgeY(ay).coerceAtLeast(1e-3f)).coerceAtMost(2f)
+}
+
+/** Silueta del destello (para rellenarla), centrada y con radio [r]. */
+private fun sparklePath(cx: Float, cy: Float, r: Float) = androidx.compose.ui.graphics.Path().apply {
+    val k = BODY * r
+    moveTo(cx, cy - r)
+    cubicTo(cx, cy - k, cx + k, cy, cx + r, cy)
+    cubicTo(cx + k, cy, cx, cy + k, cx, cy + r)
+    cubicTo(cx, cy + k, cx - k, cy, cx - r, cy)
+    cubicTo(cx - k, cy, cx, cy - k, cx, cy - r)
+    close()
+}
+
+/** Estrella de cuatro puntas hecha de puntos, con la forma del destello de Gemini. */
 private fun lattice(n: Int): List<Dot> {
     val r = n / 2
     val out = ArrayList<Dot>()
     for (j in -r..r) for (i in -r..r) {
         val x = i / r.toFloat(); val y = j / r.toFloat()
-        val d = abs(x).pow(0.62f) + abs(y).pow(0.62f)
-        if (d <= 1.02f) out += Dot(x, y, d.coerceAtMost(1f), ((i * 73 + j * 151) and 0xff) / 255f)
+        val e = edgeOf(x, y)
+        if (e <= 0.95f) out += Dot(x, y, e, ((i * 73 + j * 151) and 0xff) / 255f)
     }
     return out
 }
@@ -85,7 +126,7 @@ fun AiLoader(
     size: Dp = 64.dp,
     state: AiState = AiState.THINKING,
     colors: List<Color> = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary),
-    density: Int = if (size < 32.dp) 11 else if (size < 56.dp) 15 else 21,
+    density: Int = if (size < 32.dp) 13 else if (size < 56.dp) 19 else 25,
 ) {
     val dots = remember(density) { lattice(density) }
     val period = when (state) { AiState.SEARCHING -> 2200; AiState.READING -> 1800; AiState.IDLE -> 3200; else -> 1600 }
@@ -93,24 +134,26 @@ fun AiLoader(
     val t by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(period, easing = LinearEasing), RepeatMode.Restart), label = "t")
     val a = colors.first(); val b = colors.last()
     val hi = MaterialTheme.colorScheme.onSurface
-    // Halo suave que late detrás de la estrella para que se vea sobre cualquier fondo.
+    // La silueta rellena late suavemente detrás de los puntos para que la forma se lea siempre.
     val pulse = 0.5f + 0.5f * sin(2f * PI.toFloat() * t)
     Canvas(modifier.size(size)) {
         val cell = this.size.minDimension / density
         val half = this.size.minDimension / 2f
-        drawCircle(
-            brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                listOf(a.copy(alpha = 0.16f + 0.14f * pulse), b.copy(alpha = 0.06f), Color.Transparent),
-                center = center, radius = half,
+        drawPath(
+            sparklePath(center.x, center.y, half),
+            brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                listOf(a.copy(alpha = 0.30f + 0.12f * pulse), b.copy(alpha = 0.30f + 0.12f * pulse)),
+                start = Offset(0f, 0f), end = Offset(this.size.width, this.size.height),
             ),
-            radius = half,
         )
         dots.forEach { d ->
             val g = glow(d, state, t)
             val c = lerp(lerp(a, b, ((d.x - d.y) / 4f + 0.5f).coerceIn(0f, 1f)), hi, 0.75f * g)
+            // Los puntos del borde son más pequeños: así el contorno queda redondo y no escalonado.
+            val taper = (0.35f + 0.65f * ((1.05f - d.edge) / 0.3f)).coerceIn(0.35f, 1f)
             drawCircle(
                 color = c.copy(alpha = (0.32f + 0.68f * g).coerceIn(0f, 1f)),
-                radius = cell * (0.20f + 0.30f * g),
+                radius = cell * (0.20f + 0.30f * g) * taper,
                 center = Offset(center.x + d.x * (half - cell / 2), center.y + d.y * (half - cell / 2)),
             )
         }

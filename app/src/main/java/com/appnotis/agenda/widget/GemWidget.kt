@@ -90,6 +90,16 @@ class DoneAction : ActionCallback {
 
 val POSTPONE = ActionParameters.Key<String>("postpone")
 
+/** Opciones de posponer: texto del botón, código y lo que lee el lector de pantalla. */
+val POSTPONE_OPTIONS = listOf(
+    Triple("+15 min", "15m", "Posponer 15 minutos"),
+    Triple("+1 h", "1h", "Posponer una hora"),
+    Triple("Mañana", "tomorrow", "Pasar a mañana"),
+)
+
+/** Zona táctil mínima de los botones del widget. */
+val TOUCH = 48.dp
+
 /** "+15 min", "+1 h" o "Mañana": mueve la tarea sin abrir la app. */
 class PostponeAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
