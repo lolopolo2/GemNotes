@@ -59,34 +59,9 @@ val LocalHaze = staticCompositionLocalOf<HazeState?> { null }
  */
 @Composable
 fun AuroraBackground(modifier: Modifier = Modifier, intensity: Float = 1f, haze: HazeState? = null, content: @Composable BoxScope.() -> Unit) {
-    // Batería: las manchas se acomodan al abrir y se quedan quietas (nada de redibujar
-    // el fondo y el desenfoque 120 veces por segundo).
-    var settled by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { settled = true }
-    val a by androidx.compose.animation.core.animateFloatAsState(if (settled) 0.55f else 0.15f, tween(2600), label = "a")
-    val b by androidx.compose.animation.core.animateFloatAsState(if (settled) 0.45f else 0.85f, tween(3200), label = "b")
-    val cs = MaterialTheme.colorScheme
-    val dark = Nx.isDark
-    // Claro: lavado pastel de los contenedores del tema. Oscuro: tonos del acento muy tenues.
-    // Claro: lavado de los contenedores del tema con un poco de su tono fuerte (como las apps de Google).
-    val c1 = if (dark) cs.primary else androidx.compose.ui.graphics.lerp(cs.primaryContainer, cs.primary, 0.35f)
-    val c2 = if (dark) cs.tertiary else androidx.compose.ui.graphics.lerp(cs.tertiaryContainer, cs.tertiary, 0.35f)
-    val c3 = if (dark) cs.secondary else cs.secondaryContainer
-    val k = (if (dark) 0.9f else 2.3f) * intensity
-    Box(modifier.background(cs.surface)) {
-        Box(Modifier.fillMaxSize().then(if (haze != null) Modifier.hazeSource(haze, zIndex = 0f) else Modifier)) {
-            Canvas(Modifier.fillMaxSize()) {
-                val w = size.width; val h = size.height
-                fun blob(c: Color, x: Float, y: Float, r: Float, alpha: Float) = drawCircle(
-                    Brush.radialGradient(listOf(c.copy(alpha = alpha * k), Color.Transparent), Offset(x, y), r),
-                    radius = r, center = Offset(x, y),
-                )
-                blob(c1, w * (0.0f + 0.25f * a), h * (0.05f + 0.1f * b), w * 1.25f, 0.20f)
-                blob(c2, w * (1.0f - 0.3f * b), h * (0.45f + 0.15f * a), w * 1.15f, 0.16f)
-                blob(c3, w * (0.3f + 0.4f * b), h * (0.95f - 0.08f * a), w * 1.2f, 0.14f)
-            }
-        }
-        CompositionLocalProvider(LocalHaze provides haze) { content() }
+    // Fondo liso (estilo Material plano): nada de manchas ni desenfoque detrás.
+    Box(modifier.background(Nx.Bg)) {
+        CompositionLocalProvider(LocalHaze provides null) { content() }
     }
 }
 
@@ -124,7 +99,8 @@ fun Modifier.geminiGlow(
     speedMs: Int = 4000,
     alpha: Float = 1f,
 ): Modifier = composed {
-    if (!active) return@composed this
+    // Solo brilla mientras la IA está pensando (giro rápido); en reposo, nada de reflejos.
+    if (!active || speedMs > 2000) return@composed this
     // Batería: el brillo da dos vueltas y, mientras gira, se desvanece suavemente hasta
     // desaparecer (nada de quedarse congelado). Solo gira sin parar mientras la IA está
     // "pensando" (velocidades rápidas).
@@ -195,16 +171,14 @@ fun GlassCard(
 ) {
     val shape = RoundedCornerShape(corner)
     val ink = Nx.Ink
-    val top = if (tint == Color.Transparent) Nx.GlassHi else lerpOver(Nx.GlassHi, tint, 0.10f)
-    val bottom = if (tint == Color.Transparent) Nx.Glass else lerpOver(Nx.Glass, tint, 0.05f)
-    val rimTop = Nx.RimTop; val rimBottom = Nx.RimBottom
+    val fill = if (tint == Color.Transparent) Nx.Card else androidx.compose.ui.graphics.lerp(Nx.Card, tint, 0.08f)
+    val rim = Nx.RimTop
     Column(
         modifier
-            .geminiGlow(active = highlighted, corner = corner)
             .clip(shape)
             .background(base)
-            .background(Brush.verticalGradient(listOf(top, bottom)))
-            .border(1.dp, Brush.verticalGradient(listOf(rimTop, rimBottom)), shape)
+            .background(fill)
+            .border(1.dp, rim, shape)
             .padding(padding),
         content = content,
     )
@@ -271,8 +245,7 @@ fun Pill(modifier: Modifier = Modifier, color: Color = Nx.SoftBlue, filled: Bool
     Box(
         modifier
             .clip(shape)
-            .background(if (filled) color.copy(alpha = 0.9f) else color.copy(alpha = 0.08f))
-            .border(1.dp, color.copy(alpha = if (filled) 0f else 0.16f), shape)
+            .background(if (filled) color else MaterialTheme.colorScheme.secondaryContainer)
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) { content() }
 }

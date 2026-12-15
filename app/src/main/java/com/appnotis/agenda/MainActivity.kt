@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -211,7 +212,6 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
                     .togetherWith(fadeOut(tween(120)) + androidx.compose.animation.slideOutHorizontally(tween(180)) { -dir * it / 8 })
             },
             label = "tab",
-            modifier = Modifier.frostSource(haze),
         ) { t ->
             when (t) {
                 MainActivity.TAB_TODAY -> TodayScreen(
@@ -255,7 +255,7 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
         // Degradado inferior para que el contenido se funda bajo la barra
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottomSpace + 20.dp)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Nx.Bg.copy(alpha = 0.7f), Nx.Bg.copy(alpha = 0.9f))))
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Nx.Bg.copy(alpha = 0.85f), Nx.Bg, Nx.Bg)))
         )
 
         Column(
@@ -345,34 +345,34 @@ private val tabOrder = listOf(MainActivity.TAB_TODAY, MainActivity.TAB_SUGGESTIO
 
 @Composable
 private fun GlassNavBar(selected: String, badge: Int, items: List<NavItem>, onSelect: (String) -> Unit) {
-    val shape = RoundedCornerShape(30.dp)
+    // Barra plana (Material 3 Expressive): la pestaña activa se abre en una píldora con su nombre.
+    val cs = MaterialTheme.colorScheme
     Row(
-        Modifier
-            .fillMaxWidth()
-            .frosted(shape)
-            .border(1.dp, Brush.verticalGradient(listOf(Nx.RimTop, Nx.RimBottom)), shape)
-            .padding(6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEach { item ->
             val sel = item.key == selected
-            val pill by androidx.compose.animation.animateColorAsState(if (sel) Nx.AccentContainer else Color.Transparent, androidx.compose.animation.core.spring(stiffness = 600f), label = "nav")
-            val bump by androidx.compose.animation.core.animateFloatAsState(if (sel) 1.08f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = 500f), label = "bump")
-            Column(
+            val pill by androidx.compose.animation.animateColorAsState(if (sel) cs.secondaryContainer else Color.Transparent, androidx.compose.animation.core.spring(stiffness = 600f), label = "nav")
+            Row(
                 Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(50))
                     .background(pill)
                     .clickable { onSelect(item.key) }
-                    .padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f))
+                    .padding(horizontal = if (sel) 20.dp else 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 BadgedBox(badge = {
-                    if (item.key == MainActivity.TAB_SUGGESTIONS && badge > 0) Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) { Text("$badge") }
+                    if (item.key == MainActivity.TAB_SUGGESTIONS && badge > 0) Badge(containerColor = cs.primary, contentColor = cs.onPrimary) { Text("$badge") }
                 }) {
-                    Icon(item.icon, item.label, tint = if (sel) Nx.OnAccentContainer else Nx.TextDim, modifier = Modifier.size(22.dp).graphicsLayer { scaleX = bump; scaleY = bump })
+                    Icon(item.icon, item.label, tint = if (sel) cs.onSecondaryContainer else cs.onSurfaceVariant, modifier = Modifier.size(24.dp))
                 }
-                Text(item.label, style = MaterialTheme.typography.labelSmall, color = if (sel) Nx.Text else Nx.TextDim)
+                if (sel) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(item.label, style = MaterialTheme.typography.labelLarge, color = cs.onSecondaryContainer, maxLines = 1)
+                }
             }
         }
     }

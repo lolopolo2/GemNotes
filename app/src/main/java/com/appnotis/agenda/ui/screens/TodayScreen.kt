@@ -103,7 +103,7 @@ fun TodayScreen(
         item {
             Column(Modifier.padding(top = 12.dp, bottom = 6.dp)) {
                 Text(Fmt.greeting(), style = MaterialTheme.typography.labelMedium, color = Nx.TextDim)
-                Text("Mi agenda", style = MaterialTheme.typography.displaySmall.copy(brush = Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary))))
+                Text("Mi agenda", style = MaterialTheme.typography.displaySmall, color = Nx.Text)
                 Text(Fmt.longDate(), style = MaterialTheme.typography.bodyMedium, color = Nx.TextFaint)
             }
         }
@@ -236,7 +236,7 @@ fun TaskRow(task: Task, isNext: Boolean, onToggle: (Task) -> Unit, onEdit: (Task
     }
     val shape = RoundedCornerShape(20.dp)
     val bg by animateColorAsState(
-        if (isNext) Nx.AccentContainer.copy(alpha = 0.55f) else Nx.GlassHi.copy(alpha = Nx.GlassHi.alpha * (if (task.done) 0.55f else 1f)), label = "bg"
+        if (isNext) Nx.AccentContainer else Nx.Card, label = "bg"
     )
     Row(
         modifier
@@ -244,7 +244,7 @@ fun TaskRow(task: Task, isNext: Boolean, onToggle: (Task) -> Unit, onEdit: (Task
             .geminiGlow(active = isNext, corner = 24.dp, glow = 6.dp, width = 1.dp, speedMs = 6000, alpha = 0.8f)
             .clip(shape)
             .background(bg)
-            .border(1.dp, Brush.verticalGradient(listOf(Nx.RimTop, Nx.RimBottom)), shape)
+            .border(1.dp, if (isNext) Color.Transparent else Nx.RimTop, shape)
             .combinedClickable(onClick = { onEdit(task) }, onLongClick = toggle)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

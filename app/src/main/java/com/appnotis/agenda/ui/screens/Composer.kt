@@ -81,6 +81,7 @@ fun ComposerPill(modifier: Modifier = Modifier, onClick: () -> Unit) {
             .geminiGlow(corner = 28.dp, glow = 8.dp, width = 1.2.dp, speedMs = 5000, alpha = 0.9f)
             .clip(shape)
             .frosted(shape)
+            .border(1.dp, Nx.RimTop, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -179,8 +180,8 @@ fun ComposerOverlay(
                                 "El viernes entregar el trabajo de historia",
                             ).forEach { ex ->
                                 Row(
-                                    Modifier.clip(RoundedCornerShape(16.dp)).background(Nx.Ink.copy(alpha = 0.05f))
-                                        .border(1.dp, Nx.Ink.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
+                                    Modifier.clip(RoundedCornerShape(20.dp)).background(Nx.Card)
+                                        .border(1.dp, Nx.RimTop, RoundedCornerShape(20.dp))
                                         .clickable { text = ex; onUnderstand(ex, Origin.MANUAL) }
                                         .padding(horizontal = 14.dp, vertical = 10.dp),
                                 ) { Text(ex, style = MaterialTheme.typography.bodyMedium, color = Nx.TextDim) }
