@@ -19,7 +19,7 @@ object AlertDetector {
     /** Apps de bancos y pagos por su nombre de paquete (BBVA, CaixaBank, Santander, Revolut, PayPal…). */
     private val bankPkg = Regex(
         "bank|banco|bbva|caixa|santander|sabadell|unicaja|kutxa|abanca|ibercaja|cajamar|cajarural|" +
-            "openbank|revolut|number26|evobanco|ingdirect|paypal|walletnfc|transferwise|imagin|bizum",
+            "openbank|revolut|number26|evobanco|ingdirect|paypal|walletnfc|transferwise|imagin|bizum|ruralvia|com\\.rsi\\.",
         RegexOption.IGNORE_CASE,
     )
     private val dialerPkg = setOf("com.google.android.dialer", "com.android.dialer", "com.samsung.android.dialer", "com.android.server.telecom")

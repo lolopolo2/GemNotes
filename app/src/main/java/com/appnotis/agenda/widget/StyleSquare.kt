@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
+import androidx.glance.LocalSize
 import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
@@ -136,17 +137,18 @@ private fun ColumnScope.SNext(ctx: Context, m: WidgetModel, expressive: Boolean)
         m.level == WidgetModel.Level.SOON -> "Ahora"
         else -> "Lo siguiente"
     }
-    // Arriba: etiqueta y hora grande; a la derecha, el botón de hecho (o el icono del calendario).
-    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        Column(GlanceModifier.defaultWeight()) {
-            SLabel(tag, strong = f.overdue)
-            Spacer(GlanceModifier.height(4.dp))
-            Text(
-                f.time ?: if (f.isToday) "Hoy" else "Pronto", maxLines = 1,
-                style = TextStyle(color = c.onSurface, fontSize = 32.sp, fontWeight = FontWeight.Bold),
-            )
-        }
-        if (f.isEvent) SEventBadge(ctx, f) else SDone(f.id, expressive)
+    // Arriba la etiqueta sola (a todo lo ancho, para que no se corte); debajo la hora grande y, a su
+    // derecha, el botón de hecho (o el icono del calendario). En un 2×2 estrecho (Pixel con la pantalla
+    // ampliada) la hora baja un poco de tamaño para caber junto al botón.
+    val narrow = LocalSize.current.width < 175.dp
+    SLabel(tag, strong = f.overdue)
+    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            f.time ?: if (f.isToday) "Hoy" else "Pronto", maxLines = 1,
+            style = TextStyle(color = c.onSurface, fontSize = if (narrow) 28.sp else 32.sp, fontWeight = FontWeight.Bold),
+            modifier = GlanceModifier.defaultWeight(),
+        )
+        if (f.isEvent) SEventBadge(ctx, f) else SDone(f.id, expressive, if (narrow) 38.dp else 42.dp)
     }
     Spacer(GlanceModifier.defaultWeight())
     Text(f.title, maxLines = 2, style = TextStyle(color = c.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium))
@@ -195,7 +197,14 @@ private fun ColumnScope.SAlert(ctx: Context, m: WidgetModel) {
         Text(
             a.label,
             maxLines = 1, style = TextStyle(color = if (strong) c.error else c.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+            modifier = GlanceModifier.defaultWeight(),
         )
+        // Si hay más avisos, un «+N» pequeño arriba a la derecha (una línea aparte no cabe en el Pixel).
+        if (m.alerts.size > 1) {
+            Box(GlanceModifier.background(c.secondaryContainer).cornerRadius(9.dp).padding(horizontal = 7.dp, vertical = 2.dp)) {
+                Text("+${m.alerts.size - 1}", maxLines = 1, style = TextStyle(color = c.onSecondaryContainer, fontSize = 12.sp, fontWeight = FontWeight.Bold))
+            }
+        }
     }
     Spacer(GlanceModifier.height(6.dp))
     // En un 2×2 estrecho (Pixel) el titular va a dos líneas como mucho, para que el botón quepa entero.
@@ -207,10 +216,6 @@ private fun ColumnScope.SAlert(ctx: Context, m: WidgetModel) {
         listOfNotNull(a.detail, if (live) null else a.agoLabel()).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { SSub(it) }
     }
     Spacer(GlanceModifier.defaultWeight())
-    if (m.alerts.size > 1) {
-        SSub(if (m.alerts.size == 2) "+1 aviso más" else "+${m.alerts.size - 1} avisos más")
-        Spacer(GlanceModifier.height(6.dp))
-    }
     SButton(a.actionLabel(), alertAction(ctx, a), a.icon())
 }
 

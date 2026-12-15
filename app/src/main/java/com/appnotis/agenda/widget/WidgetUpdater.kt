@@ -70,7 +70,12 @@ object WidgetUpdater {
             ctx, REQ, Intent(ctx, WidgetTickReceiver::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        ctx.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC, at, pi)
+        // Exacta si se puede (la app ya tiene USE_EXACT_ALARM por los recordatorios): una inexacta puede
+        // llegar tarde hasta un 75 % del tiempo que falta, y el cambio de día saldría horas después.
+        // Sigue siendo RTC sin despertar: con la pantalla apagada espera a que alguien la encienda.
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        if (am.canScheduleExactAlarms()) am.setExact(AlarmManager.RTC, at, pi)
+        else am.setAndAllowWhileIdle(AlarmManager.RTC, at, pi)
     }
 }
 
