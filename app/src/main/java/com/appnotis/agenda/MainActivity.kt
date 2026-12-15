@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -350,33 +351,43 @@ private fun GlassNavBar(selected: String, badge: Int, items: List<NavItem>, onSe
     // Barra plana (Material 3 Expressive): la pestaña activa se abre en una píldora con su nombre.
     val cs = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().softShadow(RoundedCornerShape(32.dp)).clip(RoundedCornerShape(32.dp)).background(Nx.Card).padding(6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        Modifier.fillMaxWidth().softShadow(RoundedCornerShape(32.dp)).clip(RoundedCornerShape(32.dp)).background(Nx.Card),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEach { item ->
             val sel = item.key == selected
             val pill by androidx.compose.animation.animateColorAsState(if (sel) cs.secondaryContainer else Color.Transparent, androidx.compose.animation.core.spring(stiffness = 600f), label = "nav")
             val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-            Row(
+            // La activa ocupa más sitio para su nombre; las demás se reparten el resto a partes iguales.
+            val w by androidx.compose.animation.core.animateFloatAsState(if (sel) 2f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f), label = "w")
+            // Toda la franja de la pestaña (de borde a borde y de arriba abajo) responde al toque;
+            // la onda y el hundido se quedan dentro de la píldora.
+            Box(
                 Modifier
-                    .pressScale(src, 0.9f)
-                    .clip(RoundedCornerShape(50))
-                    .background(pill)
-                    .clickable(src, androidx.compose.material3.ripple()) { onSelect(item.key) }
-
-                    .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f))
-                    .padding(horizontal = if (sel) 20.dp else 18.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .weight(w)
+                    .clickable(src, indication = null, role = androidx.compose.ui.semantics.Role.Tab) { onSelect(item.key) }
+                    .padding(vertical = 6.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                BadgedBox(badge = {
-                    if (item.key == MainActivity.TAB_SUGGESTIONS && badge > 0) Badge(containerColor = cs.primary, contentColor = cs.onPrimary) { Text("$badge") }
-                }) {
-                    Icon(item.icon, item.label, tint = if (sel) cs.onSecondaryContainer else cs.onSurfaceVariant, modifier = Modifier.size(24.dp))
-                }
-                if (sel) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(item.label, style = MaterialTheme.typography.labelLarge, color = cs.onSecondaryContainer, maxLines = 1)
+                Row(
+                    Modifier
+                        .pressScale(src, 0.9f)
+                        .clip(RoundedCornerShape(50))
+                        .background(pill)
+                        .indication(src, androidx.compose.material3.ripple())
+                        .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f))
+                        .padding(horizontal = if (sel) 20.dp else 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BadgedBox(badge = {
+                        if (item.key == MainActivity.TAB_SUGGESTIONS && badge > 0) Badge(containerColor = cs.primary, contentColor = cs.onPrimary) { Text("$badge") }
+                    }) {
+                        Icon(item.icon, if (sel) null else item.label, tint = if (sel) cs.onSecondaryContainer else cs.onSurfaceVariant, modifier = Modifier.size(24.dp))
+                    }
+                    if (sel) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(item.label, style = MaterialTheme.typography.labelLarge, color = cs.onSecondaryContainer, maxLines = 1, softWrap = false)
+                    }
                 }
             }
         }
