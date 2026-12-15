@@ -197,10 +197,15 @@ private fun ColumnScope.SAlert(ctx: Context, m: WidgetModel) {
             maxLines = 1, style = TextStyle(color = if (strong) c.error else c.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold),
         )
     }
-    Spacer(GlanceModifier.height(8.dp))
-    Text(a.title, maxLines = 3, style = TextStyle(color = c.onSurface, fontSize = if (a.title.length > 28) 16.sp else 20.sp, fontWeight = FontWeight.Bold))
+    Spacer(GlanceModifier.height(6.dp))
+    // En un 2×2 estrecho (Pixel) el titular va a dos líneas como mucho, para que el botón quepa entero.
+    val size = when { a.title.length > 24 -> 16.sp; a.title.length > 14 -> 18.sp; else -> 20.sp }
+    Text(a.title, maxLines = 2, style = TextStyle(color = c.onSurface, fontSize = size, fontWeight = FontWeight.Bold))
     val live = a.kind == Signals.Alert.Kind.TORCH || a.kind == Signals.Alert.Kind.BATTERY
-    listOfNotNull(a.detail, if (live) null else a.agoLabel()).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { SSub(it, 2) }
+    // La linterna no necesita explicación: el botón ya dice «Apagar».
+    if (a.kind != Signals.Alert.Kind.TORCH) {
+        listOfNotNull(a.detail, if (live) null else a.agoLabel()).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { SSub(it) }
+    }
     Spacer(GlanceModifier.defaultWeight())
     if (m.alerts.size > 1) {
         SSub(if (m.alerts.size == 2) "+1 aviso más" else "+${m.alerts.size - 1} avisos más")
