@@ -98,6 +98,8 @@ object WidgetLayoutOverride {
     @Volatile var value: String? = null
     /** Solo depuración: en la línea 4×1, enseña fija la tarjeta n (para revisarlas una a una). */
     @Volatile var briefPage: Int? = null
+    /** Solo para grabar demos: cada cuánto pasa el carrusel (null = 15 s). */
+    @Volatile var flipMs: Int? = null
 }
 
 class GemWidgetReceiver : GlanceAppWidgetReceiver() {

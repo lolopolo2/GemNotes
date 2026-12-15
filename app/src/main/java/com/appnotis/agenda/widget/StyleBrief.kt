@@ -104,6 +104,7 @@ fun BriefContent(ctx: Context, m: WidgetModel, ai: String?) {
     val root = RemoteViews(ctx.packageName, if (pages.size > 1) R.layout.widget_brief else R.layout.widget_brief_static)
     root.removeAllViews(R.id.brief_flipper)
     pages.forEach { root.addView(R.id.brief_flipper, page(ctx, it)) }
+    WidgetLayoutOverride.flipMs?.let { if (pages.size > 1) root.setInt(R.id.brief_flipper, "setFlipInterval", it) }
     val tab = when (m.mode) {
         WidgetModel.Mode.MORNING -> MainActivity.TAB_NIGHT
         WidgetModel.Mode.MENTION -> MainActivity.TAB_SUGGESTIONS
