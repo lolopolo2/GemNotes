@@ -5,6 +5,8 @@
     <string name="listener_label">GemNotes · detector de planes</string>
     <string name="widget_label">Tu día</string>
     <string name="widget_description">Lo que toca ahora, lo siguiente y tu progreso del día</string>
+    <string name="brief_widget_label">De un vistazo</string>
+    <string name="brief_widget_description">Tu día en una línea, sin fondo: lo siguiente, códigos y el resumen de la noche</string>
     <string name="progress_widget_label">Progreso</string>
     <string name="progress_widget_description">Cuánto llevas hecho hoy y qué viene después</string>
     <string name="a11y_label">GemNotes · planes en pantalla</string>

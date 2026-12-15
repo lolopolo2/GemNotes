@@ -38,7 +38,7 @@ import kotlinx.coroutines.withContext
  * importante según la prioridad de [WidgetModel.Mode] y se dibuja en uno de los dos estilos
  * de docs/widget/README.md, a elegir en Ajustes: [RefinadoContent] o [ExpressiveContent].
  */
-class GemWidget : GlanceAppWidget() {
+open class GemWidget : GlanceAppWidget() {
 
     override val sizeMode = SizeMode.Exact
 
@@ -100,6 +100,16 @@ object WidgetLayoutOverride {
 
 class GemWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = GemWidget()
+}
+
+/**
+ * "De un vistazo": el mismo widget, pero en el selector aparece aparte y empieza en 4×1 (línea
+ * transparente con carrusel). Si lo estiras, se convierte en la tarjeta 2×2 o en la completa.
+ */
+class BriefWidget : GemWidget()
+
+class BriefWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = BriefWidget()
 }
 
 // ---------------------------------------------------------------- acciones

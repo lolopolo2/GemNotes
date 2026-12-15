@@ -128,6 +128,18 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/gem_widget_info" />
         </receiver>
+        <!-- El mismo widget como línea transparente 4×1 ("De un vistazo") -->
+        <receiver
+            android:name=".widget.BriefWidgetReceiver"
+            android:exported="true"
+            android:label="@string/brief_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/brief_widget_info" />
+        </receiver>
         <receiver
             android:name=".widget.ProgressWidgetReceiver"
             android:exported="true"

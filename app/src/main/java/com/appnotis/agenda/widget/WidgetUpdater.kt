@@ -46,13 +46,14 @@ object WidgetUpdater {
         // Lo que depende de la hora (esquina del destello, "en 25 min") se recalcula en cada refresco.
         Signals.version.value++
         runCatching { GemWidget().updateAll(ctx) }.onFailure { Log.w(TAG, "No pude actualizar el widget", it) }
+        runCatching { BriefWidget().updateAll(ctx) }.onFailure { Log.w(TAG, "No pude actualizar el widget De un vistazo", it) }
         runCatching { ProgressWidget().updateAll(ctx) }.onFailure { Log.w(TAG, "No pude actualizar el widget de progreso", it) }
         scheduleNext(ctx)
     }
 
     private suspend fun hasWidgets(ctx: Context) = runCatching {
         val m = GlanceAppWidgetManager(ctx)
-        m.getGlanceIds(GemWidget::class.java).isNotEmpty() || m.getGlanceIds(ProgressWidget::class.java).isNotEmpty()
+        m.getGlanceIds(GemWidget::class.java).isNotEmpty() || m.getGlanceIds(BriefWidget::class.java).isNotEmpty() || m.getGlanceIds(ProgressWidget::class.java).isNotEmpty()
     }.getOrDefault(false)
 
     fun scheduleNext(ctx: Context) {
