@@ -150,6 +150,23 @@ private fun EChip(i: WidgetModel.Item, modifier: GlanceModifier = GlanceModifier
     }
 }
 
+/** Fila "+15 min · +1 h · Mañana" para mover la tarea sin abrir la app. */
+@Composable
+private fun EPostpone(id: String) {
+    val c = GlanceTheme.colors
+    Row(GlanceModifier.fillMaxWidth()) {
+        listOf("+15 min" to "15m", "+1 h" to "1h", "Mañana" to "tomorrow").forEachIndexed { k, (label, how) ->
+            if (k > 0) Spacer(GlanceModifier.width(6.dp))
+            Box(
+                GlanceModifier.defaultWeight().height(38.dp).background(c.secondaryContainer).cornerRadius(16.dp).clickable(postponeAction(id, how)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, maxLines = 1, style = TextStyle(color = c.onSecondaryContainer, fontSize = 14.sp, fontWeight = FontWeight.Medium))
+            }
+        }
+    }
+}
+
 /**
  * Lista segmentada: cada fila es un bloque surfaceContainerHigh con 2 dp de hueco.
  * Glance solo redondea las cuatro esquinas a la vez, así que los extremos van a 16 y el centro a 6.
@@ -213,6 +230,13 @@ private fun androidx.glance.layout.ColumnScope.ENext(m: WidgetModel, compact: Bo
             Spacer(GlanceModifier.width(8.dp))
             Text(m.context, maxLines = 2, style = TextStyle(color = c.onSurface, fontSize = 14.sp))
         }
+    }
+    // Si ya toca o se pasó, lo útil es poder moverla; si no, lo que viene después.
+    if (f.overdue || m.level == WidgetModel.Level.SOON) {
+        Spacer(GlanceModifier.height(6.dp))
+        Spacer(GlanceModifier.defaultWeight())
+        EPostpone(f.id)
+        return
     }
     val after = m.next.filter { it.isToday }.take(2)
     if (after.isNotEmpty()) {

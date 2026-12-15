@@ -53,6 +53,27 @@ object TaskOps {
         ReminderScheduler.schedule(ctx, updated)
     }
 
+    /** Mueve la tarea: "15m" o "1h" desde ahora (o desde su hora si aún no ha llegado), "tomorrow" a mañana a la misma hora. */
+    suspend fun postpone(ctx: Context, id: String, how: String) {
+        val t = store.task(id) ?: return
+        val now = System.currentTimeMillis()
+        val base = maxOf(t.dueAt ?: now, now)
+        val zone = java.time.ZoneId.systemDefault()
+        val to = when (how) {
+            "15m" -> base + 15 * 60_000L
+            "1h" -> base + 60 * 60_000L
+            else -> {
+                val time = t.dueAt?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalTime() } ?: java.time.LocalTime.of(9, 0)
+                java.time.LocalDate.now(zone).plusDays(1).atTime(time).atZone(zone).toInstant().toEpochMilli()
+            }
+        }
+        val updated = t.copy(dueAt = to, snoozedUntil = null)
+        store.upsertTask(updated)
+        Notifier.cancel(ctx, Notifier.taskNotifId(id))
+        ReminderScheduler.schedule(ctx, updated)
+        if (Fmt.isToday(t.dueAt) || Fmt.isToday(to)) LiveProgress.show(ctx)
+    }
+
     suspend fun delete(ctx: Context, id: String) {
         ReminderScheduler.cancel(ctx, id)
         Notifier.cancel(ctx, Notifier.taskNotifId(id))

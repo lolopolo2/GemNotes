@@ -146,6 +146,23 @@ private fun RDone(id: String, size: Dp = 46.dp) {
     }
 }
 
+/** Fila "+15 min · +1 h · Mañana" para mover la tarea sin abrir la app. */
+@Composable
+private fun RPostpone(id: String) {
+    val c = GlanceTheme.colors
+    Row(GlanceModifier.fillMaxWidth()) {
+        listOf("+15 min" to "15m", "+1 h" to "1h", "Mañana" to "tomorrow").forEachIndexed { k, (label, how) ->
+            if (k > 0) Spacer(GlanceModifier.width(6.dp))
+            Box(
+                GlanceModifier.defaultWeight().height(34.dp).background(Soft).cornerRadius(17.dp).clickable(postponeAction(id, how)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, maxLines = 1, style = TextStyle(color = c.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold))
+            }
+        }
+    }
+}
+
 /** Fila "19:00  Inglés" con la hora en primary. */
 @Composable
 private fun RTimeRow(i: WidgetModel.Item, modifier: GlanceModifier = GlanceModifier) {
@@ -192,6 +209,12 @@ private fun androidx.glance.layout.ColumnScope.RNext(m: WidgetModel, compact: Bo
             Spacer(GlanceModifier.width(8.dp))
             Text(m.context, maxLines = 2, style = TextStyle(color = c.onSurface, fontSize = 14.sp))
         }
+    }
+    // Si ya toca o se pasó, lo útil es poder moverla; si no, lo que viene después.
+    if (f.overdue || m.level == WidgetModel.Level.SOON) {
+        if (compact) Spacer(GlanceModifier.height(8.dp)) else RDivider()
+        RPostpone(f.id)
+        return
     }
     val after = m.next.filter { it.isToday }.take(2)
     if (after.isNotEmpty()) {

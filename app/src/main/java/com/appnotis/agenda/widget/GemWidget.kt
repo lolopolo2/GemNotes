@@ -80,6 +80,16 @@ class DoneAction : ActionCallback {
 
 }
 
+val POSTPONE = ActionParameters.Key<String>("postpone")
+
+/** "+15 min", "+1 h" o "Mañana": mueve la tarea sin abrir la app. */
+class PostponeAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val id = parameters[TASK_ID]?.takeIf { it.isNotEmpty() } ?: return
+        TaskOps.postpone(context, id, parameters[POSTPONE] ?: "15m")
+    }
+}
+
 /** "Copiar código": al portapapeles marcado como sensible (Android no lo enseña en la vista previa). */
 class CopyCodeAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
@@ -114,6 +124,7 @@ class DismissMorningAction : ActionCallback {
 }
 
 fun doneAction(id: String) = actionRunCallback<DoneAction>(actionParametersOf(TASK_ID to id))
+fun postponeAction(id: String, how: String) = actionRunCallback<PostponeAction>(actionParametersOf(TASK_ID to id, POSTPONE to how))
 fun acceptAction(id: String) = actionRunCallback<AcceptPlanAction>(actionParametersOf(SUGGESTION_ID to id))
 
 fun openApp(ctx: Context, tab: String? = null): Action = actionStartActivity(
