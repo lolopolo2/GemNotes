@@ -26,7 +26,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** Qué está haciendo la IA: cada estado mueve la luz de los puntos de una forma. */
-enum class AiState { THINKING, SEARCHING, READING, DONE }
+enum class AiState { IDLE, THINKING, SEARCHING, READING, DONE }
 
 /** Un punto de la retícula en forma de estrella (coordenadas -1..1). */
 private class Dot(val x: Float, val y: Float, val edge: Float, val seed: Float)
@@ -47,6 +47,12 @@ private fun lattice(n: Int): List<Dot> {
 private fun glow(d: Dot, state: AiState, t: Float): Float {
     val falloff = (1f - d.edge).coerceIn(0f, 1f).pow(0.8f)
     val k = when (state) {
+        // En reposo: una onda lenta y suave que respira desde el centro.
+        AiState.IDLE -> {
+            val r = sqrt(d.x * d.x + d.y * d.y)
+            val wave = 0.5f + 0.5f * sin(2f * PI.toFloat() * (t - r * 0.6f))
+            0.35f + 0.65f * wave.pow(1.6f)
+        }
         // Ondas que salen del centro, con algún punto que titila.
         AiState.THINKING -> {
             val r = sqrt(d.x * d.x + d.y * d.y)
@@ -82,20 +88,29 @@ fun AiLoader(
     density: Int = if (size < 32.dp) 11 else if (size < 56.dp) 15 else 21,
 ) {
     val dots = remember(density) { lattice(density) }
-    val period = when (state) { AiState.SEARCHING -> 2200; AiState.READING -> 1800; else -> 1600 }
+    val period = when (state) { AiState.SEARCHING -> 2200; AiState.READING -> 1800; AiState.IDLE -> 3200; else -> 1600 }
     val tr = rememberInfiniteTransition(label = "ai")
     val t by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(period, easing = LinearEasing), RepeatMode.Restart), label = "t")
     val a = colors.first(); val b = colors.last()
     val hi = MaterialTheme.colorScheme.onSurface
+    // Halo suave que late detrás de la estrella para que se vea sobre cualquier fondo.
+    val pulse = 0.5f + 0.5f * sin(2f * PI.toFloat() * t)
     Canvas(modifier.size(size)) {
         val cell = this.size.minDimension / density
         val half = this.size.minDimension / 2f
+        drawCircle(
+            brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                listOf(a.copy(alpha = 0.16f + 0.14f * pulse), b.copy(alpha = 0.06f), Color.Transparent),
+                center = center, radius = half,
+            ),
+            radius = half,
+        )
         dots.forEach { d ->
             val g = glow(d, state, t)
-            val c = lerp(lerp(a, b, ((d.x - d.y) / 4f + 0.5f).coerceIn(0f, 1f)), hi, 0.45f * g * g)
+            val c = lerp(lerp(a, b, ((d.x - d.y) / 4f + 0.5f).coerceIn(0f, 1f)), hi, 0.75f * g)
             drawCircle(
-                color = c.copy(alpha = (0.22f + 0.78f * g).coerceIn(0f, 1f)),
-                radius = cell * (0.18f + 0.28f * g),
+                color = c.copy(alpha = (0.32f + 0.68f * g).coerceIn(0f, 1f)),
+                radius = cell * (0.20f + 0.30f * g),
                 center = Offset(center.x + d.x * (half - cell / 2), center.y + d.y * (half - cell / 2)),
             )
         }

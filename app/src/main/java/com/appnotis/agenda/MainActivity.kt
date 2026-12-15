@@ -34,6 +34,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.indication
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -202,13 +205,42 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
 
     val pendingSuggestions = state.suggestions.count { it.status == SuggestionStatus.PENDING }
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val bottomSpace = if (tab == MainActivity.TAB_TODAY) 190.dp else 120.dp
+    val bottomSpace = if (tab == MainActivity.TAB_TODAY) 198.dp else 128.dp
     val pad = PaddingValues(start = 16.dp, end = 16.dp, top = top + 4.dp, bottom = bottomSpace)
 
     val haze = dev.chrisbanes.haze.rememberHazeState()
+    // Deslizar a izquierda o derecha sobre el contenido cambia de apartado (mismo orden que la barra).
+    val visibleTabs = tabOrder.filter { state.settings.screenshotsEnabled || it != MainActivity.TAB_CAPTURES }
+    val swipeTabs = Modifier.pointerInput(visibleTabs) {
+        val threshold = 56.dp.toPx()
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            var dx = 0f
+            var dy = 0f
+            var mine = false      // el gesto es nuestro: horizontal y nadie lo ha usado
+            var childTook = false // un hijo (p. ej. una fila con scroll lateral) ya lo usó
+            do {
+                val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                val c = ev.changes.firstOrNull() ?: break
+                val d = c.position - c.previousPosition
+                dx += d.x; dy += d.y
+                val horizontal = kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.6f
+                if (!mine && c.isConsumed && kotlin.math.abs(dx) > kotlin.math.abs(dy)) childTook = true
+                if (!mine && !childTook && horizontal && kotlin.math.abs(dx) > viewConfiguration.touchSlop) mine = true
+                // Al quedárnoslo, la tarjeta que había debajo no cuenta el gesto como toque.
+                if (mine) c.consume()
+            } while (ev.changes.any { it.pressed })
+            if (mine && kotlin.math.abs(dx) > threshold) {
+                val i = visibleTabs.indexOf(tab)
+                if (dx < 0 && i in 0 until visibleTabs.lastIndex) tab = visibleTabs[i + 1]
+                if (dx > 0 && i > 0) tab = visibleTabs[i - 1]
+            }
+        }
+    }
     AuroraBackground(Modifier.fillMaxSize(), haze = haze) {
         AnimatedContent(
             tab,
+            modifier = swipeTabs,
             transitionSpec = {
                 val dir = if (tabOrder.indexOf(targetState) > tabOrder.indexOf(initialState)) 1 else -1
                 (fadeIn(tween(240, delayMillis = 60)) + androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 500f)) { dir * it / 6 })
@@ -366,7 +398,7 @@ private fun GlassNavBar(selected: String, badge: Int, items: List<NavItem>, onSe
                 Modifier
                     .weight(w)
                     .clickable(src, indication = null, role = androidx.compose.ui.semantics.Role.Tab) { onSelect(item.key) }
-                    .padding(vertical = 6.dp),
+                    .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Row(
@@ -376,7 +408,7 @@ private fun GlassNavBar(selected: String, badge: Int, items: List<NavItem>, onSe
                         .background(pill)
                         .indication(src, androidx.compose.material3.ripple())
                         .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f))
-                        .padding(horizontal = if (sel) 20.dp else 18.dp, vertical = 12.dp),
+                        .padding(horizontal = if (sel) 20.dp else 18.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     BadgedBox(badge = {

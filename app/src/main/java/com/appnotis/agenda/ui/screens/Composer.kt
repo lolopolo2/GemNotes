@@ -88,10 +88,10 @@ fun ComposerPill(modifier: Modifier = Modifier, onClick: () -> Unit) {
             .frosted(shape)
             .border(1.dp, Nx.RimTop, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 15.dp),
+            .padding(horizontal = 18.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Sparkle(size = 20.dp)
+        com.appnotis.agenda.ui.components.AiLoader(size = 28.dp, state = com.appnotis.agenda.ui.components.AiState.IDLE)
         Spacer(Modifier.width(12.dp))
         Text("¿Qué quieres que te recuerde?", style = MaterialTheme.typography.bodyLarge, color = Nx.TextDim, modifier = Modifier.weight(1f))
     }
@@ -196,7 +196,7 @@ fun ComposerOverlay(
                             Text("“${st.text}”", style = MaterialTheme.typography.titleLarge, color = Nx.Text)
                             GlassCard(Modifier.fillMaxWidth(), highlighted = true, tint = Nx.Violet) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    AiLoader(size = 40.dp)
+                                    AiLoader(size = 52.dp)
                                     Spacer(Modifier.width(12.dp))
                                     ShimmerText("Nano lo está entendiendo…")
                                 }
