@@ -36,6 +36,7 @@ class NotisListenerService : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         Log.i(TAG, "Listener conectado")
+        instance = this
         screenshots = ScreenshotWatcher(applicationContext).also { it.start() }
         runCatching {
             registerReceiver(screen, android.content.IntentFilter().apply {
@@ -47,6 +48,7 @@ class NotisListenerService : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        instance = null
         screenshots?.stop()
         runCatching { unregisterReceiver(screen) }
         screenshots = null
@@ -146,6 +148,8 @@ class NotisListenerService : NotificationListenerService() {
     }.getOrNull()
 
     companion object {
+        /** El servicio conectado (o null): «Tu noche» lo usa para abrir el aviso original. */
+        @Volatile var instance: NotisListenerService? = null
         private const val TAG = "NotisListener"
         private val SKIP_CATEGORIES = setOf(
             Notification.CATEGORY_TRANSPORT, Notification.CATEGORY_PROGRESS, Notification.CATEGORY_SERVICE,

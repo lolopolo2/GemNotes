@@ -29,7 +29,14 @@ data class NightNote(
 
 /** Un punto del resumen; [weight] 3 = importante, 2 = normal, 1 = de pasada. */
 @Serializable
-data class DigestPoint(val app: String, val text: String, val weight: Int = 2) {
+data class DigestPoint(
+    val app: String,
+    val text: String,
+    val weight: Int = 2,
+    /** De qué app y conversación viene, para abrirla desde «Tu noche». */
+    val pkg: String? = null,
+    val title: String? = null,
+) {
     val initial: String get() = app.trim().take(1).uppercase().ifEmpty { "·" }
 }
 

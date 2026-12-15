@@ -41,6 +41,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalContext
+import com.appnotis.agenda.digest.NightOpener
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -194,6 +199,8 @@ private fun Reading(d: Digest, thinking: Boolean, nano: Boolean) {
 @Composable
 private fun NoteCard(n: NightNote, index: Int, thinking: Boolean) {
     val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
+    val openable = !thinking && androidx.compose.runtime.remember(n.pkg) { NightOpener.canOpen(ctx, n.pkg) }
     val sweep = rememberInfiniteTransition(label = "sweep")
     val x by sweep.animateFloat(-1f, 2f, infiniteRepeatable(tween(1400, delayMillis = index * 90, easing = LinearEasing)), label = "x")
     val shape = RoundedCornerShape(18.dp)
@@ -203,6 +210,7 @@ private fun NoteCard(n: NightNote, index: Int, thinking: Boolean) {
             .fillMaxWidth()
             .staggerIn(index)
             .clip(shape)
+            .then(if (openable) Modifier.clickable { NightOpener.open(ctx, n.pkg, n.title) } else Modifier)
             .background(cs.surfaceContainerHigh)
             .drawWithContent {
                 drawContent()
@@ -231,6 +239,10 @@ private fun NoteCard(n: NightNote, index: Int, thinking: Boolean) {
                 Text(Fmt.time(n.at), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
             }
             Text(n.text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+        }
+        if (openable) {
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.AutoMirrored.Outlined.OpenInNew, "Abrir", Modifier.size(18.dp), tint = cs.onSurfaceVariant)
         }
     }
 }
@@ -327,6 +339,8 @@ private fun Typewriter(text: String) {
 @Composable
 private fun PointRow(p: DigestPoint, index: Int) {
     val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
+    val openable = androidx.compose.runtime.remember(p.pkg) { NightOpener.canOpen(ctx, p.pkg) }
     val strong = p.weight >= 3
     val shape = RoundedCornerShape(if (strong) 22.dp else 18.dp)
     Row(
@@ -336,6 +350,7 @@ private fun PointRow(p: DigestPoint, index: Int) {
             .staggerIn(index, step = 110, base = 250 + 22 * 10)
             .clip(shape)
             .background(if (strong) cs.primaryContainer else cs.surfaceContainerHigh)
+            .then(if (openable) Modifier.clickable { NightOpener.open(ctx, p.pkg, p.title) } else Modifier)
             .padding(horizontal = 16.dp, vertical = if (strong) 16.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -359,6 +374,10 @@ private fun PointRow(p: DigestPoint, index: Int) {
                     else -> cs.onSurfaceVariant
                 },
             )
+        }
+        if (openable) {
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.AutoMirrored.Outlined.OpenInNew, "Abrir", Modifier.size(18.dp), tint = if (strong) cs.onPrimaryContainer else cs.onSurfaceVariant)
         }
     }
 }

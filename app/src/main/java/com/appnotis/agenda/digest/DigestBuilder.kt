@@ -77,7 +77,7 @@ object DigestBuilder {
         }
         val points = buildList {
             // Si el titular resume a varios mensajes, el primer punto enseña el más relevante.
-            if (top.items.size > 1 && top.best.isMessage && !top.best.isCall) add(DigestPoint(top.app, top.best.text.take(90), 3))
+            if (top.items.size > 1 && top.best.isMessage && !top.best.isCall) add(DigestPoint(top.app, top.best.text.take(90), 3, top.best.pkg, top.best.title))
             // Solo lo de verdad urgente (llamadas, o lo primero si puntúa alto) va en grande.
             groups.drop(1).take(4).forEachIndexed { k, g ->
                 val w = when {
@@ -85,7 +85,7 @@ object DigestBuilder {
                     k == 0 && isEmpty() && g.score >= 4 -> 3
                     else -> weightFor(g.score).coerceAtMost(2)
                 }
-                add(DigestPoint(g.app, line(g), w))
+                add(DigestPoint(g.app, line(g), w, g.best.pkg, g.best.title))
             }
         }.take(4)
         return Digest(since, until, headline, points, footer, clean.size, notes = notes)
@@ -137,7 +137,11 @@ object DigestBuilder {
                     val parts = l.substringAfter(':').split('|').map { it.trim().trim('"', '*') }
                     if (parts.size >= 2 && parts[1].isNotBlank()) {
                         val w = parts.getOrNull(2)?.filter { it.isDigit() }?.toIntOrNull()?.coerceIn(1, 3) ?: 2
-                        points += DigestPoint(parts[0].ifBlank { "·" }, parts[1].take(110), w)
+                        val app = parts[0].ifBlank { "·" }
+                        // Nano solo da el nombre de la app: se busca de qué aviso viene para poder abrirlo.
+                        val src = base.notes.filter { it.app.equals(app, ignoreCase = true) }
+                            .let { ns -> ns.firstOrNull { n -> n.title != null && parts[1].contains(n.title, ignoreCase = true) } ?: ns.lastOrNull() }
+                        points += DigestPoint(app, parts[1].take(110), w, src?.pkg, src?.title)
                     }
                 }
             }
