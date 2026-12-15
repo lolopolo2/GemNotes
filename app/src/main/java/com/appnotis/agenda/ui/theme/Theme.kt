@@ -57,14 +57,15 @@ object Nx {
     val TextFaint: Color @Composable @ReadOnlyComposable get() = scheme.onSurfaceVariant.copy(alpha = 0.72f)
     /** Tinta para velos y bordes translúcidos (blanco en oscuro, negro en claro). */
     val Ink: Color @Composable @ReadOnlyComposable get() = scheme.onSurface
-    val Glass: Color @Composable @ReadOnlyComposable get() = Color.White.copy(alpha = if (isDark) 0.045f else 0.30f)
-    val GlassHi: Color @Composable @ReadOnlyComposable get() = Color.White.copy(alpha = if (isDark) 0.085f else 0.48f)
-    /** Borde de cristal: brillo arriba, casi nada abajo. */
-    val RimTop: Color @Composable @ReadOnlyComposable get() = Color.White.copy(alpha = if (isDark) 0.18f else 0.85f)
-    val RimBottom: Color @Composable @ReadOnlyComposable get() = if (isDark) Color.White.copy(alpha = 0.05f) else scheme.outlineVariant.copy(alpha = 0.55f)
+    // Tarjetas: superficies tonales de Material 3 (como el widget Expressive), sin cristal ni brillo.
+    val Glass: Color @Composable @ReadOnlyComposable get() = scheme.surfaceContainer
+    val GlassHi: Color @Composable @ReadOnlyComposable get() = scheme.surfaceContainer
+    /** Sin borde: en Material 3 la tarjeta se separa del fondo por el tono. */
+    val RimTop: Color @Composable @ReadOnlyComposable get() = Color.Transparent
+    val RimBottom: Color @Composable @ReadOnlyComposable get() = Color.Transparent
     val Stroke: Color @Composable @ReadOnlyComposable get() = scheme.outlineVariant.copy(alpha = 0.55f)
     /** Superficie casi opaca para cosas que flotan (barra, píldoras, tarjeta sobre otras apps). */
-    val Float: Color @Composable @ReadOnlyComposable get() = if (isDark) scheme.surfaceContainer.copy(alpha = 0.70f) else Color.White.copy(alpha = 0.62f)
+    val Float: Color @Composable @ReadOnlyComposable get() = scheme.surfaceContainerHigh
 
     val SoftBlue: Color @Composable @ReadOnlyComposable get() = scheme.primary
     val OnAccent: Color @Composable @ReadOnlyComposable get() = scheme.onPrimary
