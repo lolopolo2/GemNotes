@@ -158,7 +158,7 @@ JSON:"""
     }
 
     private suspend fun runNano(prompt: String, now: LocalDateTime, image: Bitmap?, source: String, defaultRemind: Int = 30): Result = try {
-        val raw = NanoEngine.generate(prompt, image)
+        val raw = NanoEngine.generate(prompt, image, what = if (image != null) "Leyendo la captura…" else "Entendiendo el mensaje…")
         parse(raw, now, source, defaultRemind)?.let { Result.Ok(it) } ?: Result.Fail(NanoEngine.Failure.Error("Respuesta no válida"))
     } catch (e: NanoEngine.NanoException) {
         Result.Fail(e.failure)

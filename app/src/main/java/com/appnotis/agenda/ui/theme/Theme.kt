@@ -51,21 +51,23 @@ object Nx {
     val isDark: Boolean @Composable @ReadOnlyComposable get() = scheme.surface.luminance() < 0.5f
 
     // ---- Del tema del sistema ----
-    val Bg: Color @Composable @ReadOnlyComposable get() = scheme.surface
+    /** Fondo de página: gris liso en claro (como la app de Claude), superficie en oscuro. */
+    val Bg: Color @Composable @ReadOnlyComposable get() = if (isDark) scheme.surface else scheme.surfaceContainer
+    /** Tarjeta: blanca en claro, un tono por encima en oscuro. */
+    val Card: Color @Composable @ReadOnlyComposable get() = if (isDark) scheme.surfaceContainer else scheme.surfaceContainerLowest
     val Text: Color @Composable @ReadOnlyComposable get() = scheme.onSurface
     val TextDim: Color @Composable @ReadOnlyComposable get() = scheme.onSurfaceVariant
     val TextFaint: Color @Composable @ReadOnlyComposable get() = scheme.onSurfaceVariant.copy(alpha = 0.72f)
     /** Tinta para velos y bordes translúcidos (blanco en oscuro, negro en claro). */
     val Ink: Color @Composable @ReadOnlyComposable get() = scheme.onSurface
-    // Tarjetas: superficies tonales de Material 3 (como el widget Expressive), sin cristal ni brillo.
-    val Glass: Color @Composable @ReadOnlyComposable get() = scheme.surfaceContainer
-    val GlassHi: Color @Composable @ReadOnlyComposable get() = scheme.surfaceContainer
-    /** Sin borde: en Material 3 la tarjeta se separa del fondo por el tono. */
-    val RimTop: Color @Composable @ReadOnlyComposable get() = Color.Transparent
-    val RimBottom: Color @Composable @ReadOnlyComposable get() = Color.Transparent
+    // Tarjetas planas: color liso y borde fino, sin cristal, degradados ni brillos.
+    val Glass: Color @Composable @ReadOnlyComposable get() = Card
+    val GlassHi: Color @Composable @ReadOnlyComposable get() = Card
+    val RimTop: Color @Composable @ReadOnlyComposable get() = scheme.outlineVariant.copy(alpha = if (isDark) 0.5f else 0.7f)
+    val RimBottom: Color @Composable @ReadOnlyComposable get() = RimTop
     val Stroke: Color @Composable @ReadOnlyComposable get() = scheme.outlineVariant.copy(alpha = 0.55f)
     /** Superficie casi opaca para cosas que flotan (barra, píldoras, tarjeta sobre otras apps). */
-    val Float: Color @Composable @ReadOnlyComposable get() = scheme.surfaceContainerHigh
+    val Float: Color @Composable @ReadOnlyComposable get() = Card
 
     val SoftBlue: Color @Composable @ReadOnlyComposable get() = scheme.primary
     val OnAccent: Color @Composable @ReadOnlyComposable get() = scheme.onPrimary
@@ -87,8 +89,8 @@ private val Display = systemFamily("google-sans-flex") ?: systemFamily("google-s
 private val Body = systemFamily("google-sans-text") ?: systemFamily("google-sans") ?: FontFamily.SansSerif
 
 private val typography = Typography(
-    displaySmall = TextStyle(fontFamily = Display, fontWeight = FontWeight.Normal, fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-0.5).sp),
-    headlineMedium = TextStyle(fontFamily = Display, fontWeight = FontWeight.Normal, fontSize = 28.sp, lineHeight = 34.sp),
+    displaySmall = TextStyle(fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-0.5).sp),
+    headlineMedium = TextStyle(fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 34.sp),
     headlineSmall = TextStyle(fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 24.sp, lineHeight = 30.sp),
     titleLarge = TextStyle(fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 20.sp, lineHeight = 26.sp),
     titleMedium = TextStyle(fontFamily = Display, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 22.sp),

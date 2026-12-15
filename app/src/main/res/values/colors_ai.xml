@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Puntos de la animación de carga del widget: acento del sistema. -->
+    <color name="ai_dot">@android:color/system_accent1_600</color>
+    <!-- Widget 4×1 transparente: blanco con sombra, como la línea "De un vistazo" de Pixel. -->
+    <color name="brief_text">#FFFFFFFF</color>
+    <color name="brief_label">#E0FFFFFF</color>
+</resources>

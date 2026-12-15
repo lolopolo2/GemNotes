@@ -70,8 +70,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else TaskExtractor.fromMessage(text, null, null)
             val note = when {
                 ex.byNano -> null
-                ex.nanoFailure is NanoEngine.Failure.Unavailable -> "Gemini Nano no está disponible; he usado reglas locales."
-                ex.nanoFailure != null -> "Nano no respondió; he usado reglas locales."
+                ex.nanoFailure is NanoEngine.Failure.Unavailable -> "Gemini Nano no disponible; he usado reglas."
+                ex.nanoFailure != null -> "Nano no respondió; he usado reglas."
                 else -> null
             }
             _composer.value = ComposerState.Understood(text, ex.drafts, ex.byNano, origin, note)

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vista previa en el selector de widgets: una tarjeta de ejemplo del 4×1. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center_vertical|start"
+    android:paddingStart="18dp" android:paddingEnd="18dp"
+    android:background="@drawable/brief_preview_bg">
+
+    <LinearLayout
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <ImageView
+            android:layout_width="15dp" android:layout_height="15dp"
+            android:src="@drawable/ic_gem_sparkle" android:tint="@color/brief_text" android:alpha="0.9" />
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="7dp" android:maxLines="1"
+            android:fontFamily="sans-serif-medium" android:textSize="14sp"
+            android:textColor="@color/brief_label" android:text="Martes 15 · Lo siguiente · en 25 min"
+            android:shadowColor="#80000000" android:shadowRadius="8" android:shadowDy="1" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="3dp" android:maxLines="1" android:ellipsize="end"
+        android:fontFamily="sans-serif" android:textSize="22sp"
+        android:textColor="@color/brief_text" android:text="18:30   Recoger el paquete"
+        android:shadowColor="#8C000000" android:shadowRadius="10" android:shadowDy="1" />
+</LinearLayout>

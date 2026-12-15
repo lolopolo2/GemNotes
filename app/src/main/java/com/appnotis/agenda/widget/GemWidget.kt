@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceTheme
 import androidx.glance.LocalSize
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.padding
 import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
@@ -36,7 +38,7 @@ import kotlinx.coroutines.withContext
  * importante según la prioridad de [WidgetModel.Mode] y se dibuja en uno de los dos estilos
  * de docs/widget/README.md, a elegir en Ajustes: [RefinadoContent] o [ExpressiveContent].
  */
-class GemWidget : GlanceAppWidget() {
+open class GemWidget : GlanceAppWidget() {
 
     override val sizeMode = SizeMode.Exact
 
@@ -49,8 +51,35 @@ class GemWidget : GlanceAppWidget() {
             val model = remember(state, signals) { WidgetPreview.model(context, state) }
             val expressive = state.settings.widgetStyle == STYLE_EXPRESSIVE
             GlanceTheme {
-                val compact = LocalSize.current.height < 230.dp
-                if (expressive) ExpressiveContent(context, model, compact) else RefinadoContent(context, model, compact)
+                val size = LocalSize.current
+                // Un solo widget que cambia de diseño según el tamaño que le des al estirarlo:
+                // 1 fila → línea transparente con carrusel; estrecho → tarjeta cuadrada; si no, el completo.
+                val layout = WidgetLayoutOverride.value ?: when {
+                    size.height < 130.dp -> LAYOUT_BRIEF
+                    size.width < 230.dp -> LAYOUT_SQUARE
+                    else -> LAYOUT_FULL
+                }
+                if (layout == LAYOUT_BRIEF) {
+                    // En la línea transparente, el trabajo de la IA sale como una tarjeta más.
+                    BriefContent(context, model, Signals.aiWork)
+                    return@GlanceTheme
+                }
+                val compact = size.height < 230.dp
+                // El destello de la IA cambia de esquina cada 40 minutos para no tapar siempre lo mismo.
+                val corner = AI_CORNERS[((System.currentTimeMillis() / (40 * 60_000L)) % AI_CORNERS.size).toInt()]
+                androidx.glance.layout.Box(androidx.glance.GlanceModifier.fillMaxSize(), contentAlignment = corner) {
+                    when {
+                        layout == LAYOUT_SQUARE -> SquareContent(context, model, expressive)
+                        expressive -> ExpressiveContent(context, model, compact)
+                        else -> RefinadoContent(context, model, compact)
+                    }
+                    // Mientras Gemini Nano trabaja, una píldora animada encima (en el cuadrado, solo la estrella).
+                    Signals.aiWork?.let { w ->
+                        androidx.glance.layout.Box(androidx.glance.GlanceModifier.padding(12.dp)) {
+                            AiBadge(context, w, showLabel = layout != LAYOUT_SQUARE)
+                        }
+                    }
+                }
             }
         }
     }
@@ -58,11 +87,33 @@ class GemWidget : GlanceAppWidget() {
     companion object {
         const val STYLE_REFINADO = "refinado"
         const val STYLE_EXPRESSIVE = "expressive"
+        const val LAYOUT_BRIEF = "brief"
+        const val LAYOUT_SQUARE = "square"
+        const val LAYOUT_FULL = "full"
     }
+}
+
+/** Solo depuración: fuerza un diseño (brief | square | full) sin tener que redimensionar el widget. */
+object WidgetLayoutOverride {
+    @Volatile var value: String? = null
+    /** Solo depuración: en la línea 4×1, enseña fija la tarjeta n (para revisarlas una a una). */
+    @Volatile var briefPage: Int? = null
+    /** Solo para grabar demos: cada cuánto pasa el carrusel (null = 15 s). */
+    @Volatile var flipMs: Int? = null
 }
 
 class GemWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = GemWidget()
+}
+
+/**
+ * "De un vistazo": el mismo widget, pero en el selector aparece aparte y empieza en 4×1 (línea
+ * transparente con carrusel). Si lo estiras, se convierte en la tarjeta 2×2 o en la completa.
+ */
+class BriefWidget : GemWidget()
+
+class BriefWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = BriefWidget()
 }
 
 // ---------------------------------------------------------------- acciones
@@ -78,6 +129,32 @@ class DoneAction : ActionCallback {
         // El Store avisa al widget (WidgetUpdater); aquí no hace falta nada más.
     }
 
+}
+
+val POSTPONE = ActionParameters.Key<String>("postpone")
+
+/** Esquinas por las que va pasando el destello de la IA en el widget. */
+val AI_CORNERS = listOf(
+    androidx.glance.layout.Alignment.TopEnd, androidx.glance.layout.Alignment.BottomStart,
+    androidx.glance.layout.Alignment.TopStart, androidx.glance.layout.Alignment.BottomEnd,
+)
+
+/** Opciones de posponer: texto del botón, código y lo que lee el lector de pantalla. */
+val POSTPONE_OPTIONS = listOf(
+    Triple("+15 min", "15m", "Posponer 15 minutos"),
+    Triple("+1 h", "1h", "Posponer una hora"),
+    Triple("Mañana", "tomorrow", "Pasar a mañana"),
+)
+
+/** Zona táctil mínima de los botones del widget. */
+val TOUCH = 48.dp
+
+/** "+15 min", "+1 h" o "Mañana": mueve la tarea sin abrir la app. */
+class PostponeAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val id = parameters[TASK_ID]?.takeIf { it.isNotEmpty() } ?: return
+        TaskOps.postpone(context, id, parameters[POSTPONE] ?: "15m")
+    }
 }
 
 /** "Copiar código": al portapapeles marcado como sensible (Android no lo enseña en la vista previa). */
@@ -107,6 +184,62 @@ class AcceptPlanAction : ActionCallback {
     }
 }
 
+val ALERT_AT = ActionParameters.Key<Long>("alertAt")
+
+/** "Apagar": apaga la linterna (sin permisos: Android deja que cualquier app la apague). */
+class TorchOffAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) =
+        withContext(Dispatchers.Main) { Torch.off(context) }
+}
+
+/** "Ya está" en un aviso: se quita del widget (la notificación sigue en la barra). */
+class DismissAlertAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) =
+        Signals.dismissAlert(context, parameters[ALERT_AT])
+}
+
+fun dismissAlertAction(a: Signals.Alert): Action = actionRunCallback<DismissAlertAction>(actionParametersOf(ALERT_AT to a.at))
+
+/** Lo que hace tocar un aviso: apagar la linterna, abrir el teléfono o el banco, o el ahorro de batería. */
+fun alertAction(ctx: Context, a: Signals.Alert): Action = when (a.kind) {
+    Signals.Alert.Kind.TORCH -> actionRunCallback<TorchOffAction>()
+    Signals.Alert.Kind.BATTERY -> actionStartActivity(
+        Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+    else -> a.pkg?.let { ctx.packageManager.getLaunchIntentForPackage(it) }
+        ?.let { actionStartActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        ?: if (a.kind == Signals.Alert.Kind.CALL) actionStartActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) else openApp(ctx)
+}
+
+/** Texto del botón principal de un aviso. */
+fun Signals.Alert.actionLabel(): String = when (kind) {
+    Signals.Alert.Kind.TORCH -> "Apagar"
+    Signals.Alert.Kind.CALL -> "Llamar"
+    Signals.Alert.Kind.BANK -> "Ver"
+    Signals.Alert.Kind.BATTERY -> "Ahorro"
+}
+
+fun Signals.Alert.icon(): Int = when (kind) {
+    Signals.Alert.Kind.TORCH -> com.appnotis.agenda.R.drawable.ic_w_flashlight
+    Signals.Alert.Kind.CALL -> com.appnotis.agenda.R.drawable.ic_w_call_missed
+    Signals.Alert.Kind.BANK -> com.appnotis.agenda.R.drawable.ic_w_bank
+    Signals.Alert.Kind.BATTERY -> com.appnotis.agenda.R.drawable.ic_w_battery
+}
+
+/** "ahora", "hace 5 min", "hace 2 h". */
+fun Signals.Alert.agoLabel(now: Long = System.currentTimeMillis()): String {
+    val ms = now - at
+    return when {
+        ms < 60_000 -> "ahora"
+        ms < 3_600_000 -> "hace ${ms / 60_000} min"
+        else -> "hace ${ms / 3_600_000} h"
+    }
+}
+
+/** Abre un evento del calendario (o la app, si no es un evento). */
+fun openItem(ctx: Context, i: WidgetModel.Item): Action =
+    i.eventId?.let { actionStartActivity(com.appnotis.agenda.calendar.CalendarRepo.openIntent(it)) } ?: openApp(ctx)
+
 /** Cierra el resumen "Mientras dormías". */
 class DismissMorningAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) =
@@ -114,6 +247,7 @@ class DismissMorningAction : ActionCallback {
 }
 
 fun doneAction(id: String) = actionRunCallback<DoneAction>(actionParametersOf(TASK_ID to id))
+fun postponeAction(id: String, how: String) = actionRunCallback<PostponeAction>(actionParametersOf(TASK_ID to id, POSTPONE to how))
 fun acceptAction(id: String) = actionRunCallback<AcceptPlanAction>(actionParametersOf(SUGGESTION_ID to id))
 
 fun openApp(ctx: Context, tab: String? = null): Action = actionStartActivity(
@@ -143,19 +277,39 @@ object WidgetPreview {
 
     fun model(ctx: Context, state: com.appnotis.agenda.data.AppState): WidgetModel {
         val now = System.currentTimeMillis()
-        val real = WidgetModel.from(state, now, Signals.code(now), Signals.morning(ctx, now))
+        val real = WidgetModel.from(
+            state, now, Signals.code(now), Signals.morning(ctx, now), com.appnotis.agenda.digest.NightDigest.current(ctx),
+            alerts = if (state.settings.alertsInWidget) Signals.alerts(now) else emptyList(),
+            torchOn = state.settings.alertsInWidget && Torch.isOn,
+            batteryLow = Battery.lowLevel.takeIf { state.settings.alertsInWidget },
+            events = com.appnotis.agenda.calendar.CalendarRepo.events.value,
+        )
         return when (forced) {
             null -> real
-            WidgetModel.Mode.MENTION -> real.copy(
-                mode = WidgetModel.Mode.MENTION,
-                mention = real.mention ?: WidgetModel.Mention(
-                    suggestionId = "", isMention = true, app = "WhatsApp", appPackage = null,
-                    from = "Carlos · Pádel jueves", text = "@David ¿llevas tú las bolas? Somos 4 a las 19:30",
-                    plan = "jueves 19:30", ago = "ahora",
-                ),
+            WidgetModel.Mode.ALERT -> real.copy(
+                mode = WidgetModel.Mode.ALERT,
+                level = WidgetModel.Level.CRITICAL,
+                alerts = real.alerts.ifEmpty {
+                    listOf(
+                        Signals.Alert(Signals.Alert.Kind.CALL, "Llamada perdida", "Mamá", null, "Teléfono", "com.google.android.dialer", now - 4 * 60_000, now + 3_600_000),
+                        Signals.Alert(Signals.Alert.Kind.BANK, "BBVA", "Cargo de 54,90 € en NETFLIX.COM", "Tarjeta ··4821", "BBVA", "com.bbva.bbvacontigo", now - 12 * 60_000, now + 3_600_000),
+                    )
+                },
             )
             WidgetModel.Mode.MORNING -> real.copy(
                 mode = WidgetModel.Mode.MORNING,
+                slept = real.slept ?: "7 h",
+                digest = real.digest ?: com.appnotis.agenda.digest.Digest(
+                    since = now - 7 * 3_600_000, until = now,
+                    headline = "Marta te escribió 4 veces",
+                    points = listOf(
+                        com.appnotis.agenda.digest.DigestPoint("WhatsApp", "¿Sigue en pie la cena de las 21:00? Reservo yo", 3),
+                        com.appnotis.agenda.digest.DigestPoint("Correos", "Tu paquete ya está en la oficina de la plaza", 2),
+                        com.appnotis.agenda.digest.DigestPoint("Gmail", "La reunión del jueves pasa a las 10:30", 2),
+                        com.appnotis.agenda.digest.DigestPoint("Amazon", "Ofertas de invierno", 1),
+                    ),
+                    footer = "23 avisos de 6 apps · WhatsApp 12, Gmail 5, Correos 2", total = 23,
+                ),
                 morning = real.morning.ifEmpty {
                     listOf(
                         WidgetModel.Line("W", "Marta confirmó la cena de las 21:00"),

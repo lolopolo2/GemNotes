@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -32,6 +33,13 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.indication
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -59,6 +67,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.fillMaxHeight
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -78,6 +91,8 @@ import com.appnotis.agenda.ui.fullScreenSettings
 import com.appnotis.agenda.ui.components.AuroraBackground
 import com.appnotis.agenda.ui.components.frostSource
 import com.appnotis.agenda.ui.components.frosted
+import com.appnotis.agenda.ui.components.softShadow
+import com.appnotis.agenda.ui.components.pressScale
 import com.appnotis.agenda.ui.components.Sparkle
 import com.appnotis.agenda.ui.screens.CaptureSheet
 import com.appnotis.agenda.ui.screens.CapturesScreen
@@ -116,6 +131,8 @@ class MainActivity : ComponentActivity() {
         const val TAB_SUGGESTIONS = "suggestions"
         const val TAB_CAPTURES = "captures"
         const val TAB_SETTINGS = "settings"
+        /** No es una pestaña: abre encima la pantalla "Tu noche" (resumen al despertar). */
+        const val TAB_NIGHT = "night"
     }
 }
 
@@ -144,10 +161,13 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
     var composerSeed by remember { mutableStateOf("" to Origin.MANUAL) }
     var editing by remember { mutableStateOf<Task?>(null) }
     var openCapture by remember { mutableStateOf<Capture?>(null) }
+    var night by remember { mutableStateOf(false) }
     var perms by remember { mutableStateOf(Permissions.snapshot(ctx)) }
 
     LifecycleResumeEffect(Unit) {
         perms = Permissions.snapshot(ctx)
+        // Por si diste (o quitaste) el permiso del calendario desde los ajustes del sistema.
+        com.appnotis.agenda.calendar.CalendarRepo.start(ctx)
         vm.onForeground()
         onPauseOrDispose { }
     }
@@ -161,7 +181,7 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
     // Intents entrantes: pestaña desde una notificación o contenido compartido.
     LaunchedEffect(incoming) {
         val i = incoming ?: return@LaunchedEffect
-        i.getStringExtra(MainActivity.EXTRA_TAB)?.let { tab = it }
+        i.getStringExtra(MainActivity.EXTRA_TAB)?.let { if (it == MainActivity.TAB_NIGHT) night = true else tab = it }
         if (i.action == Intent.ACTION_SEND) {
             if (i.type?.startsWith("text/") == true) {
                 i.getStringExtra(Intent.EXTRA_TEXT)?.let { txt ->
@@ -170,7 +190,7 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
             } else if (i.type?.startsWith("image/") == true) {
                 i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let { uri ->
                     tab = MainActivity.TAB_CAPTURES
-                    vm.toast("Analizando la imagen en tu móvil…")
+                    vm.toast("Analizando la imagen…")
                     vm.analyzeSharedImage(uri) { c -> if (c != null) openCapture = c else vm.toast("No he podido abrir la imagen") }
                 }
             }
@@ -195,7 +215,7 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
 
     val pendingSuggestions = state.suggestions.count { it.status == SuggestionStatus.PENDING }
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val bottomSpace = if (tab == MainActivity.TAB_TODAY) 190.dp else 120.dp
+    val bottomSpace = if (tab == MainActivity.TAB_TODAY) 198.dp else 128.dp
     val pad = PaddingValues(start = 16.dp, end = 16.dp, top = top + 4.dp, bottom = bottomSpace)
 
     val haze = dev.chrisbanes.haze.rememberHazeState()
@@ -208,7 +228,6 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
                     .togetherWith(fadeOut(tween(120)) + androidx.compose.animation.slideOutHorizontally(tween(180)) { -dir * it / 8 })
             },
             label = "tab",
-            modifier = Modifier.frostSource(haze),
         ) { t ->
             when (t) {
                 MainActivity.TAB_TODAY -> TodayScreen(
@@ -252,7 +271,7 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
         // Degradado inferior para que el contenido se funda bajo la barra
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottomSpace + 20.dp)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Nx.Bg.copy(alpha = 0.7f), Nx.Bg.copy(alpha = 0.9f))))
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Nx.Bg.copy(alpha = 0.85f), Nx.Bg, Nx.Bg)))
         )
 
         Column(
@@ -306,6 +325,15 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
                 onClose = { composerOpen = false; if (composer !is ComposerState.Saved) vm.resetComposer() },
             )
         }
+
+        // Resumen de la noche: se abre desde el widget, encima de todo.
+        AnimatedVisibility(
+            night,
+            enter = fadeIn(tween(320)) + androidx.compose.animation.scaleIn(tween(420), initialScale = 0.94f),
+            exit = fadeOut(tween(220)) + androidx.compose.animation.scaleOut(tween(260), targetScale = 0.97f),
+        ) {
+            com.appnotis.agenda.ui.screens.NightScreen(onClose = { night = false })
+        }
     }
 
     editing?.let { t ->
@@ -333,34 +361,138 @@ private val tabOrder = listOf(MainActivity.TAB_TODAY, MainActivity.TAB_SUGGESTIO
 
 @Composable
 private fun GlassNavBar(selected: String, badge: Int, items: List<NavItem>, onSelect: (String) -> Unit) {
-    val shape = RoundedCornerShape(30.dp)
-    Row(
+    // Barra deslizable: las pestañas miden lo mismo y una píldora se desliza por debajo. Se puede
+    // arrastrar (la píldora sigue al dedo, se levanta y se estira con la velocidad; al soltar encaja
+    // con un rebote en la más cercana) o tocar un apartado (la píldora viaja hasta él).
+    val cs = MaterialTheme.colorScheme
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val n = items.size.coerceAtLeast(1)
+    val selIndex = items.indexOfFirst { it.key == selected }.coerceAtLeast(0)
+    val thumb = remember { androidx.compose.animation.core.Animatable(selIndex.toFloat()) }
+    var dragging by remember { mutableStateOf(false) }
+    var dragVel by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var trackPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val currentSelected by androidx.compose.runtime.rememberUpdatedState(selected)
+    val currentOnSelect by androidx.compose.runtime.rememberUpdatedState(onSelect)
+    val snap = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.72f, stiffness = 420f)
+    // Si la pestaña cambia desde fuera (un botón de otra pantalla), la píldora viaja sola.
+    androidx.compose.runtime.LaunchedEffect(selIndex) { if (!dragging) thumb.animateTo(selIndex.toFloat(), snap) }
+    fun slotPx() = (trackPx / n.toFloat()).coerceAtLeast(1f)
+    fun posAt(x: Float) = ((x - slotPx() / 2) / slotPx()).coerceIn(0f, (n - 1).toFloat())
+    fun follow(pos: Float) {
+        val key = items[kotlin.math.round(pos).toInt().coerceIn(0, n - 1)].key
+        if (key != currentSelected) {
+            currentOnSelect(key)
+            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+        }
+    }
+    val lift by androidx.compose.animation.core.animateFloatAsState(
+        if (dragging) 1.06f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 500f), label = "lift",
+    )
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Box(
         Modifier
             .fillMaxWidth()
-            .frosted(shape)
-            .border(1.dp, Brush.verticalGradient(listOf(Nx.RimTop, Nx.RimBottom)), shape)
-            .padding(6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        items.forEach { item ->
-            val sel = item.key == selected
-            val pill by androidx.compose.animation.animateColorAsState(if (sel) Nx.AccentContainer else Color.Transparent, androidx.compose.animation.core.spring(stiffness = 600f), label = "nav")
-            val bump by androidx.compose.animation.core.animateFloatAsState(if (sel) 1.08f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = 500f), label = "bump")
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(pill)
-                    .clickable { onSelect(item.key) }
-                    .padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                BadgedBox(badge = {
-                    if (item.key == MainActivity.TAB_SUGGESTIONS && badge > 0) Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) { Text("$badge") }
-                }) {
-                    Icon(item.icon, item.label, tint = if (sel) Nx.OnAccentContainer else Nx.TextDim, modifier = Modifier.size(22.dp).graphicsLayer { scaleX = bump; scaleY = bump })
+            .softShadow(RoundedCornerShape(32.dp))
+            .clip(RoundedCornerShape(32.dp))
+            .background(Nx.Card)
+            .padding(6.dp)
+            .onSizeChanged { trackPx = it.width }
+            .pointerInput(n) {
+                val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                detectHorizontalDragGestures(
+                    onDragStart = { o ->
+                        dragging = true
+                        tracker.resetTracking()
+                        scope.launch { thumb.animateTo(posAt(o.x), androidx.compose.animation.core.spring(stiffness = 1400f)) }
+                    },
+                    onDragEnd = {
+                        // Un lanzamiento rápido pasa a la siguiente aunque no hayas llegado a la mitad.
+                        val v = tracker.calculateVelocity().x / slotPx()
+                        val pos = thumb.value
+                        val target = when {
+                            v < -2.5f -> kotlin.math.floor(pos + 0.02f)
+                            v > 2.5f -> kotlin.math.ceil(pos - 0.02f)
+                            else -> kotlin.math.round(pos)
+                        }.toInt().coerceIn(0, n - 1)
+                        dragging = false
+                        dragVel = 0f
+                        follow(target.toFloat())
+                        scope.launch { thumb.animateTo(target.toFloat(), snap, initialVelocity = v) }
+                    },
+                    onDragCancel = {
+                        dragging = false
+                        dragVel = 0f
+                        scope.launch { thumb.animateTo(kotlin.math.round(thumb.value), snap) }
+                    },
+                ) { change, _ ->
+                    change.consume()
+                    tracker.addPosition(change.uptimeMillis, change.position)
+                    dragVel = tracker.calculateVelocity().x / slotPx()
+                    val p = posAt(change.position.x)
+                    scope.launch { thumb.snapTo(p) }
+                    follow(p)
                 }
-                Text(item.label, style = MaterialTheme.typography.labelSmall, color = if (sel) Nx.Text else Nx.TextDim)
+            },
+    ) {
+        val slotDp = with(density) { slotPx().toDp() }
+        // La píldora: se estira en la dirección del movimiento y se levanta al arrastrarla.
+        Box(
+            Modifier
+                .graphicsLayer {
+                    translationX = thumb.value * slotPx()
+                    val v = if (dragging) dragVel else thumb.velocity
+                    val stretch = (kotlin.math.abs(v) * 0.035f).coerceAtMost(0.22f)
+                    scaleX = lift * (1f + stretch)
+                    scaleY = lift * (1f - stretch * 0.3f)
+                }
+                .width(slotDp)
+                .height(52.dp)
+                .clip(RoundedCornerShape(50))
+                .background(cs.secondaryContainer),
+        )
+        Row(Modifier.fillMaxWidth().height(52.dp)) {
+            items.forEachIndexed { k, item ->
+                val sel = item.key == selected
+                // Lo cerca que está la píldora (1 encima, 0 lejos): el nombre aparece poco a poco.
+                val near = (1f - kotlin.math.abs(thumb.value - k)).coerceIn(0f, 1f)
+                val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(src, indication = null, role = androidx.compose.ui.semantics.Role.Tab) {
+                            if (!sel) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            onSelect(item.key)
+                        }
+                        .semantics { contentDescription = item.label; this.selected = sel },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(Modifier.clearAndSetSemantics { }.pressScale(src, 0.86f), verticalAlignment = Alignment.CenterVertically) {
+                        BadgedBox(badge = {
+                            if (item.key == MainActivity.TAB_SUGGESTIONS && badge > 0) Badge(containerColor = cs.primary, contentColor = cs.onPrimary) { Text("$badge") }
+                        }) {
+                            Icon(
+                                item.icon, null, modifier = Modifier.size(24.dp),
+                                tint = androidx.compose.ui.graphics.lerp(cs.onSurfaceVariant, cs.onSecondaryContainer, near),
+                            )
+                        }
+                        val gap = with(density) { 8.dp.roundToPx() }
+                        Text(
+                            item.label, maxLines = 1, softWrap = false, color = cs.onSecondaryContainer,
+                            style = if (n > 3) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                            modifier = Modifier
+                                .clipToBounds()
+                                .layout { m, _ ->
+                                    val p = m.measure(androidx.compose.ui.unit.Constraints())
+                                    val w = ((p.width + gap) * near).toInt()
+                                    layout(w, p.height) { p.placeRelative(gap, 0) }
+                                }
+                                .graphicsLayer { alpha = near * near * near },
+                        )
+                    }
+                }
             }
         }
     }

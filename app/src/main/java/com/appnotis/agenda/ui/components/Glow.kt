@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -59,34 +61,9 @@ val LocalHaze = staticCompositionLocalOf<HazeState?> { null }
  */
 @Composable
 fun AuroraBackground(modifier: Modifier = Modifier, intensity: Float = 1f, haze: HazeState? = null, content: @Composable BoxScope.() -> Unit) {
-    // Batería: las manchas se acomodan al abrir y se quedan quietas (nada de redibujar
-    // el fondo y el desenfoque 120 veces por segundo).
-    var settled by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { settled = true }
-    val a by androidx.compose.animation.core.animateFloatAsState(if (settled) 0.55f else 0.15f, tween(2600), label = "a")
-    val b by androidx.compose.animation.core.animateFloatAsState(if (settled) 0.45f else 0.85f, tween(3200), label = "b")
-    val cs = MaterialTheme.colorScheme
-    val dark = Nx.isDark
-    // Claro: lavado pastel de los contenedores del tema. Oscuro: tonos del acento muy tenues.
-    // Claro: lavado de los contenedores del tema con un poco de su tono fuerte (como las apps de Google).
-    val c1 = if (dark) cs.primary else androidx.compose.ui.graphics.lerp(cs.primaryContainer, cs.primary, 0.35f)
-    val c2 = if (dark) cs.tertiary else androidx.compose.ui.graphics.lerp(cs.tertiaryContainer, cs.tertiary, 0.35f)
-    val c3 = if (dark) cs.secondary else cs.secondaryContainer
-    val k = (if (dark) 0.9f else 2.3f) * intensity
-    Box(modifier.background(cs.surface)) {
-        Box(Modifier.fillMaxSize().then(if (haze != null) Modifier.hazeSource(haze, zIndex = 0f) else Modifier)) {
-            Canvas(Modifier.fillMaxSize()) {
-                val w = size.width; val h = size.height
-                fun blob(c: Color, x: Float, y: Float, r: Float, alpha: Float) = drawCircle(
-                    Brush.radialGradient(listOf(c.copy(alpha = alpha * k), Color.Transparent), Offset(x, y), r),
-                    radius = r, center = Offset(x, y),
-                )
-                blob(c1, w * (0.0f + 0.25f * a), h * (0.05f + 0.1f * b), w * 1.25f, 0.20f)
-                blob(c2, w * (1.0f - 0.3f * b), h * (0.45f + 0.15f * a), w * 1.15f, 0.16f)
-                blob(c3, w * (0.3f + 0.4f * b), h * (0.95f - 0.08f * a), w * 1.2f, 0.14f)
-            }
-        }
-        CompositionLocalProvider(LocalHaze provides haze) { content() }
+    // Fondo liso (estilo Material plano): nada de manchas ni desenfoque detrás.
+    Box(modifier.background(Nx.Bg)) {
+        CompositionLocalProvider(LocalHaze provides null) { content() }
     }
 }
 
@@ -124,7 +101,8 @@ fun Modifier.geminiGlow(
     speedMs: Int = 4000,
     alpha: Float = 1f,
 ): Modifier = composed {
-    if (!active) return@composed this
+    // Solo brilla mientras la IA está pensando (giro rápido); en reposo, nada de reflejos.
+    if (!active || speedMs > 2000) return@composed this
     // Batería: el brillo da dos vueltas y, mientras gira, se desvanece suavemente hasta
     // desaparecer (nada de quedarse congelado). Solo gira sin parar mientras la IA está
     // "pensando" (velocidades rápidas).
@@ -195,16 +173,15 @@ fun GlassCard(
 ) {
     val shape = RoundedCornerShape(corner)
     val ink = Nx.Ink
-    val top = if (tint == Color.Transparent) Nx.GlassHi else lerpOver(Nx.GlassHi, tint, 0.10f)
-    val bottom = if (tint == Color.Transparent) Nx.Glass else lerpOver(Nx.Glass, tint, 0.05f)
-    val rimTop = Nx.RimTop; val rimBottom = Nx.RimBottom
+    val fill = if (tint == Color.Transparent) Nx.Card else androidx.compose.ui.graphics.lerp(Nx.Card, tint, 0.08f)
+    val rim = Nx.RimTop
     Column(
         modifier
-            .geminiGlow(active = highlighted, corner = corner)
+            .softShadow(shape)
             .clip(shape)
             .background(base)
-            .background(Brush.verticalGradient(listOf(top, bottom)))
-            .border(1.dp, Brush.verticalGradient(listOf(rimTop, rimBottom)), shape)
+            .background(fill)
+            .border(1.dp, rim, shape)
             .padding(padding),
         content = content,
     )
@@ -216,6 +193,11 @@ private fun lerpOver(base: Color, tint: Color, amount: Float): Color =
 /** Destello de cuatro puntas con degradado Gemini. */
 @Composable
 fun Sparkle(modifier: Modifier = Modifier, size: Dp = 18.dp, spinning: Boolean = false, colors: List<Color> = Nx.gemini) {
+    // Al aparecer, la estrella "brota": crece con un pequeño rebote y gira un octavo de vuelta.
+    val pop = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 260f))
+    }
     // Batería: la transición infinita solo existe mientras gira; quieta no pide fotogramas.
     var rot = 0f
     var pulse = 1f
@@ -225,18 +207,16 @@ fun Sparkle(modifier: Modifier = Modifier, size: Dp = 18.dp, spinning: Boolean =
         pulse = t.animateFloat(0.85f, 1.1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse").value
     }
     Canvas(modifier.size(size)) {
-        val s = this.size.minDimension * pulse
+        val p0 = pop.value
+        val s = this.size.minDimension * pulse * (0.4f + 0.6f * p0)
         val c = center
-        val p = Path().apply {
-            moveTo(c.x, c.y - s / 2)
-            quadraticTo(c.x + s * 0.06f, c.y - s * 0.06f, c.x + s / 2, c.y)
-            quadraticTo(c.x + s * 0.06f, c.y + s * 0.06f, c.x, c.y + s / 2)
-            quadraticTo(c.x - s * 0.06f, c.y + s * 0.06f, c.x - s / 2, c.y)
-            quadraticTo(c.x - s * 0.06f, c.y - s * 0.06f, c.x, c.y - s / 2)
-            close()
-        }
-        rotate(rot) {
-            drawPath(p, Brush.linearGradient(colors, Offset(c.x - s / 2, c.y - s / 2), Offset(c.x + s / 2, c.y + s / 2)))
+        // Misma forma que la estrella de carga: destello de cuatro puntas con el cuerpo redondeado.
+        val p = sparklePath(c.x, c.y, s / 2)
+        rotate(rot - 45f * (1f - p0)) {
+            drawPath(
+                p, Brush.linearGradient(colors, Offset(c.x - s / 2, c.y - s / 2), Offset(c.x + s / 2, c.y + s / 2)),
+                alpha = p0.coerceIn(0f, 1f),
+            )
         }
     }
 }
@@ -271,8 +251,47 @@ fun Pill(modifier: Modifier = Modifier, color: Color = Nx.SoftBlue, filled: Bool
     Box(
         modifier
             .clip(shape)
-            .background(if (filled) color.copy(alpha = 0.9f) else color.copy(alpha = 0.08f))
-            .border(1.dp, color.copy(alpha = if (filled) 0f else 0.16f), shape)
+            .background(if (filled) color else MaterialTheme.colorScheme.secondaryContainer)
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) { content() }
+}
+
+/** Sombra suave y difusa (como las tarjetas de la app de Claude). En oscuro, casi nada. */
+fun Modifier.softShadow(shape: Shape, elevation: Dp = 6.dp): Modifier = composed {
+    val dark = Nx.isDark
+    this.shadow(
+        elevation = if (dark) elevation / 3 else elevation,
+        shape = shape,
+        clip = false,
+        ambientColor = Color.Black.copy(alpha = if (dark) 0.3f else 0.06f),
+        spotColor = Color.Black.copy(alpha = if (dark) 0.3f else 0.10f),
+    )
+}
+
+/** Lo que va dentro de un grupo de burbujas: cada [item] es una burbuja. */
+class BubbleScope {
+    internal val items = mutableListOf<Pair<Dp, @Composable ColumnScope.() -> Unit>>()
+    fun item(padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) { items += padding to content }
+}
+
+/**
+ * Lista en burbujas separadas (Material 3 Expressive): cada opción en su propia burbuja,
+ * con poco hueco entre ellas; las esquinas de fuera muy redondas y las de dentro más cerradas.
+ */
+@Composable
+fun Bubbles(modifier: Modifier = Modifier, build: BubbleScope.() -> Unit) {
+    val items = BubbleScope().apply(build).items
+    Column(modifier.fillMaxWidth(), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+        items.forEachIndexed { i, (pad, content) ->
+            val big = 24.dp; val small = 8.dp
+            val shape = RoundedCornerShape(
+                topStart = if (i == 0) big else small, topEnd = if (i == 0) big else small,
+                bottomStart = if (i == items.lastIndex) big else small, bottomEnd = if (i == items.lastIndex) big else small,
+            )
+            Column(
+                Modifier.fillMaxWidth().enterUp(i).softShadow(shape, 3.dp).clip(shape).background(Nx.Card).padding(pad),
+                content = content,
+            )
+        }
+    }
 }

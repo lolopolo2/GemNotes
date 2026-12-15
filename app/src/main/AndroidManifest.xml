@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Opcional (se activa en Ajustes): leer, sin cambiar nada, los eventos de hoy y mañana del calendario. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
 
     <!-- Para mostrar en Ajustes las apps de mensajería instaladas -->
     <queries>
@@ -127,6 +129,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/gem_widget_info" />
+        </receiver>
+        <!-- El mismo widget como línea transparente 4×1 ("De un vistazo") -->
+        <receiver
+            android:name=".widget.BriefWidgetReceiver"
+            android:exported="true"
+            android:label="@string/brief_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/brief_widget_info" />
         </receiver>
         <receiver
             android:name=".widget.ProgressWidgetReceiver"

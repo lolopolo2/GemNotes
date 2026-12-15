@@ -140,7 +140,7 @@ object Notifier {
             .setContentTitle("✦ $title")
             .setContentText(body)
             .setSubText("Plan detectado")
-            .setStyle(Notification.BigTextStyle().bigText("$body\n“${s.originalText.take(160)}”\n$from · analizado en tu móvil"))
+            .setStyle(Notification.BigTextStyle().bigText("$body\n“${s.originalText.take(160)}”\n$from"))
             .setCategory(Notification.CATEGORY_RECOMMENDATION)
             .setContentIntent(
                 PendingIntent.getActivity(

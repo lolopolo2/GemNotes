@@ -13,6 +13,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +70,8 @@ import com.appnotis.agenda.ui.components.GlassCard
 import com.appnotis.agenda.ui.components.Pill
 import com.appnotis.agenda.ui.components.Sparkle
 import com.appnotis.agenda.ui.components.geminiGlow
+import com.appnotis.agenda.ui.components.softShadow
+import com.appnotis.agenda.ui.components.AiLoader
 import com.appnotis.agenda.ui.components.frosted
 import com.appnotis.agenda.ui.theme.Nx
 
@@ -79,13 +83,15 @@ fun ComposerPill(modifier: Modifier = Modifier, onClick: () -> Unit) {
         modifier
             .fillMaxWidth()
             .geminiGlow(corner = 28.dp, glow = 8.dp, width = 1.2.dp, speedMs = 5000, alpha = 0.9f)
+            .softShadow(shape)
             .clip(shape)
             .frosted(shape)
+            .border(1.dp, Nx.RimTop, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 15.dp),
+            .padding(horizontal = 18.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Sparkle(size = 20.dp)
+        com.appnotis.agenda.ui.components.AiLoader(size = 28.dp, state = com.appnotis.agenda.ui.components.AiState.IDLE)
         Spacer(Modifier.width(12.dp))
         Text("¿Qué quieres que te recuerde?", style = MaterialTheme.typography.bodyLarge, color = Nx.TextDim, modifier = Modifier.weight(1f))
     }
@@ -156,8 +162,8 @@ fun ComposerOverlay(
                         Text(
                             when {
                                 state is ComposerState.Understood && state.byNano -> "Tarea entendida · Gemini Nano"
-                                state is ComposerState.Understood -> "Entendido con reglas locales"
-                                else -> "Gemini Nano · en el móvil"
+                                state is ComposerState.Understood -> "Entendido con reglas"
+                                else -> "Gemini Nano"
                             },
                             style = MaterialTheme.typography.labelMedium, color = Nx.Text,
                         )
@@ -172,10 +178,6 @@ fun ComposerOverlay(
                     when (st) {
                         is ComposerState.Idle, is ComposerState.Saved -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Dime qué tienes que hacer", style = MaterialTheme.typography.headlineMedium, color = Nx.Text)
-                            Text(
-                                "Escribe sin pensar en el formato: Nano separa las tareas, entiende la hora y programa la alarma. Nada sale del teléfono.",
-                                style = MaterialTheme.typography.bodyMedium, color = Nx.TextDim,
-                            )
                             Spacer(Modifier.height(6.dp))
                             listOf(
                                 "Recuérdame ponerme a estudiar a partir de las 2",
@@ -183,8 +185,8 @@ fun ComposerOverlay(
                                 "El viernes entregar el trabajo de historia",
                             ).forEach { ex ->
                                 Row(
-                                    Modifier.clip(RoundedCornerShape(16.dp)).background(Nx.Ink.copy(alpha = 0.05f))
-                                        .border(1.dp, Nx.Ink.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
+                                    Modifier.clip(RoundedCornerShape(20.dp)).background(Nx.Card)
+                                        .border(1.dp, Nx.RimTop, RoundedCornerShape(20.dp))
                                         .clickable { text = ex; onUnderstand(ex, Origin.MANUAL) }
                                         .padding(horizontal = 14.dp, vertical = 10.dp),
                                 ) { Text(ex, style = MaterialTheme.typography.bodyMedium, color = Nx.TextDim) }
@@ -193,7 +195,11 @@ fun ComposerOverlay(
                         is ComposerState.Thinking -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             Text("“${st.text}”", style = MaterialTheme.typography.titleLarge, color = Nx.Text)
                             GlassCard(Modifier.fillMaxWidth(), highlighted = true, tint = Nx.Violet) {
-                                ShimmerText("Nano lo está entendiendo…")
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    AiLoader(size = 52.dp)
+                                    Spacer(Modifier.width(12.dp))
+                                    ShimmerText("Nano lo está entendiendo…")
+                                }
                                 Spacer(Modifier.height(14.dp))
                                 SkeletonLine(0.7f); Spacer(Modifier.height(10.dp)); SkeletonLine(0.45f); Spacer(Modifier.height(10.dp)); SkeletonLine(0.55f)
                             }
@@ -217,11 +223,6 @@ fun ComposerOverlay(
                                 }
                             }
                             st.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Nx.Amber) }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.Lock, null, tint = Nx.TextFaint, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("La IA propone; tú decides. Todo en local.", style = MaterialTheme.typography.bodySmall, color = Nx.TextFaint)
-                            }
                             if (st.drafts.isNotEmpty()) Row {
                                 TextButton(onClick = { onUnderstand(st.text, st.origin) }) { Text("Volver a entender") }
                                 Spacer(Modifier.weight(1f))
@@ -234,7 +235,7 @@ fun ComposerOverlay(
 
             if (nanoStatus == NanoEngine.Status.UNAVAILABLE || nanoStatus == NanoEngine.Status.DOWNLOADABLE) {
                 Text(
-                    if (nanoStatus == NanoEngine.Status.DOWNLOADABLE) "El modelo de Gemini Nano aún no está descargado (Ajustes)." else "Gemini Nano no disponible: se usarán reglas locales.",
+                    if (nanoStatus == NanoEngine.Status.DOWNLOADABLE) "El modelo de Gemini Nano aún no está descargado (Ajustes)." else "Gemini Nano no disponible: se usarán reglas.",
                     style = MaterialTheme.typography.bodySmall, color = Nx.Amber, modifier = Modifier.padding(bottom = 6.dp),
                 )
             }
@@ -244,10 +245,17 @@ fun ComposerOverlay(
                     .fillMaxWidth()
                     .padding(bottom = 12.dp)
                     .geminiGlow(corner = 28.dp, glow = 10.dp, speedMs = if (state is ComposerState.Thinking) 1500 else 5000)
+                    .softShadow(shape)
                     .clip(shape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    .background(Nx.Card)
+                    .border(1.dp, Nx.RimTop, shape),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val ready = text.isNotBlank() && state !is ComposerState.Thinking
+                // El botón cambia de color según haya algo que enviar (gris tenue -> color de acento).
+                val sendBg by androidx.compose.animation.animateColorAsState(if (ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh, androidx.compose.animation.core.spring(stiffness = 500f), label = "sendBg")
+                val sendFg by androidx.compose.animation.animateColorAsState(if (ready) MaterialTheme.colorScheme.onPrimary else Nx.TextFaint, label = "sendFg")
+                val sendScale by androidx.compose.animation.core.animateFloatAsState(if (ready) 1f else 0.88f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f), label = "sendScale")
                 TextField(
                     value = text,
                     onValueChange = { v ->
@@ -264,8 +272,17 @@ fun ComposerOverlay(
                         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Nx.SoftBlue,
                     ),
                 )
-                IconButton(onClick = { onUnderstand(text, Origin.MANUAL) }, enabled = text.isNotBlank() && state !is ComposerState.Thinking) {
-                    Icon(Icons.AutoMirrored.Outlined.Send, "Entender", tint = if (text.isNotBlank()) Nx.SoftBlue else Nx.TextFaint)
+                Box(
+                    Modifier
+                        .padding(end = 8.dp)
+                        .size(44.dp)
+                        .graphicsLayer { scaleX = sendScale; scaleY = sendScale }
+                        .clip(CircleShape)
+                        .background(sendBg)
+                        .clickable(enabled = ready) { onUnderstand(text, Origin.MANUAL) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.AutoMirrored.Outlined.Send, "Entender", tint = sendFg, modifier = Modifier.size(20.dp))
                 }
             }
         }

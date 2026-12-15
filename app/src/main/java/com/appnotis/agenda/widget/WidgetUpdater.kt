@@ -32,25 +32,33 @@ object WidgetUpdater {
     fun start(app: Context) {
         AppNotisApp.scope.launch {
             AppNotisApp.store.state
-                .map { s -> Triple(s.tasks, s.suggestions.filter { it.status == SuggestionStatus.PENDING }.map { it.id }, s.settings.widgetStyle) }
+                .map { s -> listOf(s.tasks, s.suggestions.filter { it.status == SuggestionStatus.PENDING }.map { it.id }, s.settings.widgetStyle, s.settings.alertsInWidget, s.settings.calendar) }
                 .distinctUntilChanged()
                 .drop(1) // el estado inicial ya lo pinta el propio widget
                 .debounce(600)
                 .collect { refresh(app) }
+        }
+        // Al activar o apagar el calendario, empieza (o deja) de leerlo.
+        AppNotisApp.scope.launch {
+            AppNotisApp.store.state.map { it.settings.calendar }.distinctUntilChanged().drop(1)
+                .collect { com.appnotis.agenda.calendar.CalendarRepo.start(app) }
         }
         scheduleNext(app)
     }
 
     suspend fun refresh(ctx: Context) {
         if (!hasWidgets(ctx)) return
+        // Lo que depende de la hora (esquina del destello, "en 25 min") se recalcula en cada refresco.
+        Signals.version.value++
         runCatching { GemWidget().updateAll(ctx) }.onFailure { Log.w(TAG, "No pude actualizar el widget", it) }
+        runCatching { BriefWidget().updateAll(ctx) }.onFailure { Log.w(TAG, "No pude actualizar el widget De un vistazo", it) }
         runCatching { ProgressWidget().updateAll(ctx) }.onFailure { Log.w(TAG, "No pude actualizar el widget de progreso", it) }
         scheduleNext(ctx)
     }
 
     private suspend fun hasWidgets(ctx: Context) = runCatching {
         val m = GlanceAppWidgetManager(ctx)
-        m.getGlanceIds(GemWidget::class.java).isNotEmpty() || m.getGlanceIds(ProgressWidget::class.java).isNotEmpty()
+        m.getGlanceIds(GemWidget::class.java).isNotEmpty() || m.getGlanceIds(BriefWidget::class.java).isNotEmpty() || m.getGlanceIds(ProgressWidget::class.java).isNotEmpty()
     }.getOrDefault(false)
 
     fun scheduleNext(ctx: Context) {
@@ -69,7 +77,11 @@ class WidgetTickReceiver : BroadcastReceiver() {
         val ctx = context.applicationContext
         val done = goAsync()
         AppNotisApp.scope.launch {
-            try { WidgetUpdater.refresh(ctx) } finally { done.finish() }
+            try {
+                // Cambio de día o de hora: relee el calendario (los eventos de hoy y mañana).
+                com.appnotis.agenda.calendar.CalendarRepo.refresh(ctx)
+                WidgetUpdater.refresh(ctx)
+            } finally { done.finish() }
         }
     }
 }
@@ -78,7 +90,8 @@ class WidgetTickReceiver : BroadcastReceiver() {
  * Solo en builds de depuración (el receptor no se exporta en release): fuerza un estado para
  * revisar el diseño en el móvil.
  *   adb shell am broadcast -n com.appnotis.agenda/.widget.WidgetDebugReceiver --es mode CODE
- * mode: CODE | MENTION | MORNING | NEXT | CLOSED | REAL; style: refinado | expressive
+ * mode: CODE | ALERT | MORNING | NEXT | CLOSED | REAL; style: refinado | expressive
+ * torch true|false (enciende o apaga la linterna de verdad), battery 8 (-1 = la real), seedCal true|false
  */
 class WidgetDebugReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -88,6 +101,41 @@ class WidgetDebugReceiver : BroadcastReceiver() {
         AppNotisApp.scope.launch {
             try {
                 // Datos de ejemplo para el emulador (sourceApp "Ejemplo" para poder quitarlos luego).
+                // Resumen nocturno: --el offMinAgo 420 finge que el móvil lleva 7 h sin usarse; --ez wake true lo desbloquea.
+                intent.getLongExtra("offMinAgo", -1).takeIf { it >= 0 }?.let { Signals.debugSetOff(ctx, System.currentTimeMillis() - it * 60_000) }
+                if (intent.getBooleanExtra("seedNight", false)) {
+                    val t0 = System.currentTimeMillis() - 6 * 3_600_000L
+                    fun n(min: Int, app: String, who: String?, text: String, msg: Boolean = false, call: Boolean = false) =
+                        com.appnotis.agenda.digest.NightNote(app, "ejemplo." + app.lowercase(), who, text, t0 + min * 60_000L, msg, call)
+                    listOf(
+                        n(5, "WhatsApp", "Marta", "¿Sigue en pie la cena de mañana a las 21:00?", msg = true),
+                        n(9, "WhatsApp", "Marta", "Si quieres reservo yo en el italiano", msg = true),
+                        n(40, "Amazon", "Ofertas de invierno", "Hasta un 40% en auriculares y altavoces"),
+                        n(75, "Gmail", "Laura (Trabajo)", "La reunión del jueves pasa a las 10:30. Trae el informe, por favor"),
+                        n(130, "WhatsApp", "Pádel jueves", "Carlos: @David ¿llevas tú las bolas?", msg = true),
+                        n(190, "Correos", "Tu envío", "Tu paquete ya está disponible en la oficina de la plaza hasta el lunes"),
+                        n(220, "Teléfono", "Mamá", "Llamada perdida", call = true),
+                        n(260, "BBVA", "Cargo en tarjeta", "Cargo de 54,90 € en NETFLIX.COM"),
+                        n(300, "Spotify", "Novedades", "Tu Daily Mix está listo"),
+                        n(330, "WhatsApp", "Marta", "Vale, reservado a las 21:00 😊", msg = true),
+                    ).forEach { com.appnotis.agenda.digest.NightDigest.add(ctx, it) }
+                }
+                if (intent.getBooleanExtra("wake", false)) Signals.onUserPresent(ctx)
+                // Solo depuración: enseña (o quita) la animación de "IA trabajando" en el widget.
+                // Solo depuración: --es layout brief|square|full|auto para ver cada diseño sin redimensionar.
+                if (intent.hasExtra("briefPage")) { WidgetLayoutOverride.briefPage = intent.getIntExtra("briefPage", -1).takeIf { it >= 0 }; Signals.version.value++ }
+                if (intent.hasExtra("flipMs")) { WidgetLayoutOverride.flipMs = intent.getIntExtra("flipMs", -1).takeIf { it > 0 }; Signals.version.value++ }
+                // Linterna (de verdad), batería fingida y eventos de ejemplo, para probar los avisos.
+                if (intent.hasExtra("torch")) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { Torch.set(ctx, intent.getBooleanExtra("torch", false)) }
+                if (intent.hasExtra("torchFake")) { Torch.debugOn = intent.getBooleanExtra("torchFake", false); Signals.refresh(ctx) }
+                if (intent.hasExtra("battery")) { Battery.debugLevel = intent.getIntExtra("battery", -1).takeIf { it >= 0 }; Battery.update(ctx) }
+                if (intent.hasExtra("seedCal")) {
+                    com.appnotis.agenda.calendar.CalendarRepo.debugEvents = if (intent.getBooleanExtra("seedCal", false)) com.appnotis.agenda.calendar.CalendarRepo.sample() else null
+                    com.appnotis.agenda.calendar.CalendarRepo.refresh(ctx)
+                }
+                if (intent.getBooleanExtra("clearAlerts", false)) Signals.dismissAlert(ctx)
+                intent.getStringExtra("layout")?.let { WidgetLayoutOverride.value = it.takeIf { v -> v != "auto" }; Signals.version.value++ }
+                intent.getStringExtra("ai")?.let { if (it.isEmpty()) Signals.aiEnd() else Signals.aiStart(it) }
                 if (intent.getBooleanExtra("seed", false)) {
                     val now = System.currentTimeMillis()
                     val zone = java.time.ZoneId.systemDefault()

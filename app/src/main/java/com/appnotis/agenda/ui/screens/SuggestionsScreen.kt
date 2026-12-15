@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Icon
@@ -28,6 +29,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,6 +44,7 @@ import com.appnotis.agenda.data.SuggestionStatus
 import com.appnotis.agenda.ui.components.GlassCard
 import com.appnotis.agenda.ui.components.Pill
 import com.appnotis.agenda.ui.components.Sparkle
+import com.appnotis.agenda.ui.components.enterUp
 import com.appnotis.agenda.ui.theme.Nx
 
 @Composable
@@ -56,26 +61,35 @@ fun SuggestionsScreen(
 
     LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
+            Column(Modifier.padding(top = 12.dp, bottom = 4.dp).enterUp(0)) {
                 Text("Planes detectados", style = MaterialTheme.typography.displaySmall, color = Nx.Text)
-                Text(
-                    "Nano lee tus mensajes en el móvil y te propone recordatorios. Tú decides.",
-                    style = MaterialTheme.typography.bodyMedium, color = Nx.TextDim,
-                )
             }
         }
         if (!listening) item {
-            GlassCard(Modifier.fillMaxWidth(), tint = Nx.Amber) {
-                Text("El detector está apagado", style = MaterialTheme.typography.titleSmall, color = Nx.Text)
-                Text("Dale acceso a las notificaciones para que pueda leer tus mensajes (en local).", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
-                TextButton(onClick = onOpenSettings) { Text("Activar en Ajustes") }
+            GlassCard(Modifier.fillMaxWidth().enterUp(1), tint = Nx.Amber) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Gemi con antifaz: sin permiso no mira tus mensajes.
+                    com.appnotis.agenda.ui.components.Gemi(size = 60.dp, mood = com.appnotis.agenda.ui.components.Mood.Private)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("El detector está apagado", style = MaterialTheme.typography.titleSmall, color = Nx.Text)
+                        Text("Sin acceso a las notificaciones no leo nada. Actívalo para detectar planes en tus mensajes.", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
+                    }
+                }
+                TextButton(onClick = onOpenSettings, modifier = Modifier.align(Alignment.End)) { Text("Activar en Ajustes") }
             }
         }
         if (pending.isEmpty()) item {
-            GlassCard(Modifier.fillMaxWidth()) {
+            GlassCard(Modifier.fillMaxWidth().enterUp(1)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Sparkle(size = 20.dp)
-                    Spacer(Modifier.width(12.dp))
+                    // Sin planes, Gemi echa una siesta (tócala y se despierta un momento).
+                    if (listening) {
+                        com.appnotis.agenda.ui.components.Gemi(size = 60.dp, mood = com.appnotis.agenda.ui.components.Mood.Sleep)
+                        Spacer(Modifier.width(10.dp))
+                    } else {
+                        Sparkle(size = 20.dp)
+                        Spacer(Modifier.width(12.dp))
+                    }
                     Text("Nada pendiente. Cuando alguien te proponga un plan, aparecerá aquí.", color = Nx.TextDim, style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -83,16 +97,66 @@ fun SuggestionsScreen(
         items(pending, key = { it.id }) { Box(Modifier.animateItem()) { SuggestionCard(it, onAccept, onDismiss) } }
         if (history.isNotEmpty()) {
             item { Text("HISTORIAL", style = MaterialTheme.typography.labelSmall, color = Nx.TextFaint, modifier = Modifier.padding(top = 12.dp, start = 4.dp)) }
-            items(history, key = { it.id }) { s ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (s.status == SuggestionStatus.ACCEPTED) "✓" else "–", color = if (s.status == SuggestionStatus.ACCEPTED) Nx.Green else Nx.TextFaint)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(s.title, style = MaterialTheme.typography.bodyMedium, color = Nx.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(listOfNotNull(s.sender, s.sourceApp, s.dueAt?.let { Fmt.dayTime(it) }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Nx.TextFaint, maxLines = 1)
+            // Todo el historial en una sola tarjeta, con separadores finos (como los grupos de Ajustes).
+            item {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                        .background(Nx.Card)
+                        .border(1.dp, Nx.RimTop, androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                        .padding(vertical = 6.dp),
+                ) {
+                    history.forEachIndexed { i, s ->
+                        if (i > 0) Box(Modifier.padding(start = 66.dp, end = 16.dp).fillMaxWidth().height(1.dp).background(Nx.RimTop))
+                        HistoryRow(s)
                     }
                 }
             }
+        }
+    }
+}
+
+/** Una línea del historial: inicial de la app en un círculo y, si se guardó, un check verde encima. */
+@Composable
+private fun HistoryRow(s: Suggestion) {
+    val saved = s.status == SuggestionStatus.ACCEPTED
+    // La inicial de quien escribió (si no, la de la app): así no salen todas con la "W" de WhatsApp.
+    val who = (if (s.origin == Origin.SCREENSHOT) "Captura" else s.sender ?: s.sourceApp ?: "?")
+        .trim().firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "·"
+    val cs = MaterialTheme.colorScheme
+    val tone = listOf(cs.surfaceContainerHighest, cs.secondaryContainer, cs.tertiaryContainer)[(who.hashCode() and 0x7fffffff) % 3]
+    val onTone = listOf(Nx.TextDim, cs.onSecondaryContainer, cs.onTertiaryContainer)[(who.hashCode() and 0x7fffffff) % 3]
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(38.dp)) {
+            Box(
+                Modifier.size(38.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(if (saved) cs.primaryContainer else tone),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    who, style = MaterialTheme.typography.titleSmall,
+                    color = if (saved) cs.onPrimaryContainer else onTone,
+                )
+            }
+            if (saved) Box(
+                Modifier.align(Alignment.BottomEnd).size(16.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(Nx.Card).padding(2.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Nx.Green),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.Check, "Guardado", tint = Nx.OnGreen, modifier = Modifier.size(10.dp))
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                s.title, style = MaterialTheme.typography.bodyLarge, color = if (saved) Nx.Text else Nx.TextDim,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                listOfNotNull(s.sender, s.sourceApp, s.dueAt?.let { Fmt.dayTime(it) }).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = Nx.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -130,12 +194,6 @@ fun SuggestionCard(s: Suggestion, onAccept: (String, TaskDraft?) -> Unit, onDism
             "$from: “${s.originalText.take(180)}”",
             style = MaterialTheme.typography.bodySmall, color = Nx.TextFaint, maxLines = 3, overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Lock, null, tint = Nx.TextFaint, modifier = Modifier.size(12.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("Analizado en tu móvil. El mensaje no sale.", style = MaterialTheme.typography.labelSmall, color = Nx.TextFaint)
-        }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             GradientButton("Crear alarma") { onAccept(s.id, if (editing) draft else null) }

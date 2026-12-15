@@ -8,6 +8,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
+import androidx.glance.semantics.semantics
+import androidx.glance.semantics.contentDescription
 import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
@@ -65,9 +67,9 @@ fun RefinadoContent(ctx: Context, m: WidgetModel, compact: Boolean) {
         Column(GlanceModifier.fillMaxSize().padding(if (compact) 14.dp else 18.dp)) {
             when (m.mode) {
                 WidgetModel.Mode.CODE -> RCode(m, compact)
-                WidgetModel.Mode.MENTION -> RMention(ctx, m, compact)
-                WidgetModel.Mode.MORNING -> RMorning(m, compact)
-                WidgetModel.Mode.NEXT -> if (m.focus != null) RNext(m, compact) else RClosed(ctx, m, compact)
+                WidgetModel.Mode.ALERT -> RAlert(ctx, m, compact)
+                WidgetModel.Mode.MORNING -> if (m.digest != null) RDigest(ctx, m, m.digest, compact) else RMorning(m, compact)
+                WidgetModel.Mode.NEXT -> if (m.focus != null) RNext(ctx, m, compact) else RClosed(ctx, m, compact)
                 WidgetModel.Mode.CLOSED -> RClosed(ctx, m, compact)
             }
         }
@@ -111,7 +113,7 @@ private fun androidx.glance.layout.ColumnScope.RDivider() {
 private fun RPrimary(label: String, action: Action, icon: Int? = null) {
     val c = GlanceTheme.colors
     Row(
-        GlanceModifier.height(40.dp).background(c.inverseSurface).cornerRadius(20.dp).padding(horizontal = 16.dp).clickable(action),
+        GlanceModifier.height(44.dp).background(c.inverseSurface).cornerRadius(22.dp).padding(horizontal = 16.dp).clickable(action),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -127,7 +129,7 @@ private fun RPrimary(label: String, action: Action, icon: Int? = null) {
 private fun RSecondary(label: String, action: Action) {
     val c = GlanceTheme.colors
     Box(
-        GlanceModifier.height(40.dp).background(Soft).cornerRadius(20.dp).padding(horizontal = 16.dp).clickable(action),
+        GlanceModifier.height(44.dp).background(Soft).cornerRadius(22.dp).padding(horizontal = 16.dp).clickable(action),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, maxLines = 1, style = TextStyle(color = c.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold))
@@ -138,11 +140,32 @@ private fun RSecondary(label: String, action: Action) {
 @Composable
 private fun RDone(id: String, size: Dp = 46.dp) {
     val c = GlanceTheme.colors
+    // La zona que responde al toque mide al menos 48 dp aunque el círculo sea más pequeño.
     Box(
-        GlanceModifier.size(size).background(c.primary).cornerRadius(size / 2).clickable(doneAction(id)),
+        GlanceModifier.size(maxOf(size, TOUCH)).clickable(doneAction(id)).semantics { contentDescription = "Marcar como hecha" },
         contentAlignment = Alignment.Center,
     ) {
-        Image(ImageProvider(R.drawable.ic_widget_check), "Hecho", GlanceModifier.size(size * 0.45f), colorFilter = ColorFilter.tint(c.onPrimary))
+        Box(GlanceModifier.size(size).background(c.primary).cornerRadius(size / 2), contentAlignment = Alignment.Center) {
+            Image(ImageProvider(R.drawable.ic_widget_check), null, GlanceModifier.size(size * 0.45f), colorFilter = ColorFilter.tint(c.onPrimary))
+        }
+    }
+}
+
+/** Fila "+15 min · +1 h · Mañana" para mover la tarea sin abrir la app. */
+@Composable
+private fun RPostpone(id: String) {
+    val c = GlanceTheme.colors
+    Row(GlanceModifier.fillMaxWidth()) {
+        POSTPONE_OPTIONS.forEachIndexed { k, (label, how, spoken) ->
+            if (k > 0) Spacer(GlanceModifier.width(6.dp))
+            Box(
+                GlanceModifier.defaultWeight().height(44.dp).background(Soft).cornerRadius(22.dp)
+                    .clickable(postponeAction(id, how)).semantics { contentDescription = spoken },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, maxLines = 1, style = TextStyle(color = c.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold))
+            }
+        }
     }
 }
 
@@ -152,7 +175,7 @@ private fun RTimeRow(i: WidgetModel.Item, modifier: GlanceModifier = GlanceModif
     val c = GlanceTheme.colors
     Row(modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            i.time ?: "—", maxLines = 1,
+            i.time ?: if (i.isEvent) "Hoy" else "—", maxLines = 1,
             style = TextStyle(color = c.primary, fontSize = 14.sp, fontWeight = FontWeight.Bold),
             modifier = GlanceModifier.width(52.dp),
         )
@@ -163,11 +186,12 @@ private fun RTimeRow(i: WidgetModel.Item, modifier: GlanceModifier = GlanceModif
 // ---------------------------------------------------------------- estados
 
 @Composable
-private fun androidx.glance.layout.ColumnScope.RNext(m: WidgetModel, compact: Boolean) {
+private fun androidx.glance.layout.ColumnScope.RNext(ctx: Context, m: WidgetModel, compact: Boolean) {
     val c = GlanceTheme.colors
     val f = m.focus ?: return
     val label = when {
         f.overdue -> "Se te pasó"
+        f.isEvent -> "Calendario"
         m.level == WidgetModel.Level.SOON -> "Ahora"
         else -> "Lo siguiente"
     }
@@ -180,7 +204,14 @@ private fun androidx.glance.layout.ColumnScope.RNext(m: WidgetModel, compact: Bo
             if (sub.isNotEmpty()) RSub(sub)
         }
         Spacer(GlanceModifier.width(10.dp))
-        RDone(f.id)
+        if (f.isEvent) Box(
+            GlanceModifier.size(TOUCH).clickable(openItem(ctx, f)).semantics { contentDescription = "Abrir en el calendario" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(GlanceModifier.size(42.dp).background(c.secondaryContainer).cornerRadius(21.dp), contentAlignment = Alignment.Center) {
+                Image(ImageProvider(R.drawable.ic_w_event), null, GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(c.onSecondaryContainer))
+            }
+        } else RDone(f.id)
     }
     if (!compact && m.context != null) {
         Spacer(GlanceModifier.height(12.dp))
@@ -192,6 +223,12 @@ private fun androidx.glance.layout.ColumnScope.RNext(m: WidgetModel, compact: Bo
             Spacer(GlanceModifier.width(8.dp))
             Text(m.context, maxLines = 2, style = TextStyle(color = c.onSurface, fontSize = 14.sp))
         }
+    }
+    // Si ya toca o se pasó, lo útil es poder moverla; si no, lo que viene después.
+    if (!f.isEvent && (f.overdue || m.level == WidgetModel.Level.SOON)) {
+        if (compact) Spacer(GlanceModifier.height(8.dp)) else RDivider()
+        RPostpone(f.id)
+        return
     }
     val after = m.next.filter { it.isToday }.take(2)
     if (after.isNotEmpty()) {
@@ -228,29 +265,33 @@ private fun androidx.glance.layout.ColumnScope.RCode(m: WidgetModel, compact: Bo
 }
 
 @Composable
-private fun androidx.glance.layout.ColumnScope.RMention(ctx: Context, m: WidgetModel, compact: Boolean) {
+private fun androidx.glance.layout.ColumnScope.RAlert(ctx: Context, m: WidgetModel, compact: Boolean) {
     val c = GlanceTheme.colors
-    val x = m.mention ?: return
-    RHeader(if (x.isMention) "Te han mencionado" else "Plan en un mensaje", "${x.app} · ${x.ago}")
-    Spacer(GlanceModifier.height(10.dp))
-    Column(GlanceModifier.fillMaxWidth().background(Line).cornerRadius(20.dp).padding(horizontal = 14.dp, vertical = 10.dp)) {
-        if (x.from != null) Text(x.from, maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Bold))
-        Text(x.text, maxLines = if (compact) 1 else 3, style = TextStyle(color = c.onSurface, fontSize = 16.sp))
+    val a = m.alerts.firstOrNull() ?: return
+    val live = a.kind == Signals.Alert.Kind.TORCH || a.kind == Signals.Alert.Kind.BATTERY
+    RHeader(a.label, if (live) null else listOfNotNull(a.app?.takeIf { it != a.label }, a.agoLabel()).joinToString(" · "))
+    Spacer(GlanceModifier.height(if (compact) 8.dp else 12.dp))
+    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Image(ImageProvider(a.icon()), null, GlanceModifier.size(if (compact) 22.dp else 26.dp), colorFilter = ColorFilter.tint(if (a.kind == Signals.Alert.Kind.BANK) c.primary else c.error))
+        Spacer(GlanceModifier.width(10.dp))
+        Column(GlanceModifier.defaultWeight()) {
+            RTitle(a.title, if (compact) 19.sp else 22.sp, if (compact) 1 else 2)
+            a.detail?.let { RSub(it) }
+        }
     }
-    if (!compact && x.plan != null) {
-        Spacer(GlanceModifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(ImageProvider(R.drawable.ic_sparkle), null, GlanceModifier.size(14.dp), colorFilter = ColorFilter.tint(c.primary))
-            Spacer(GlanceModifier.width(6.dp))
-            Text("Plan detectado: ", style = TextStyle(color = c.onSurface, fontSize = 14.sp))
-            Text(x.plan, maxLines = 1, style = TextStyle(color = c.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold))
+    if (!compact && m.alerts.size > 1) {
+        Spacer(GlanceModifier.height(6.dp))
+        m.alerts.drop(1).take(2).forEach { o ->
+            Text("${o.label}: ${o.title}", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp))
         }
     }
     RDivider()
     Row(verticalAlignment = Alignment.CenterVertically) {
-        RPrimary("Guardar plan", if (x.suggestionId.isEmpty()) openApp(ctx, MainActivity.TAB_SUGGESTIONS) else acceptAction(x.suggestionId))
-        Spacer(GlanceModifier.width(8.dp))
-        RSecondary("Abrir chat", openSource(ctx, x.app))
+        RPrimary(a.actionLabel(), alertAction(ctx, a), a.icon())
+        if (!live) {
+            Spacer(GlanceModifier.width(8.dp))
+            RSecondary("Ya está", dismissAlertAction(a))
+        }
     }
 }
 
@@ -258,9 +299,9 @@ private fun androidx.glance.layout.ColumnScope.RMention(ctx: Context, m: WidgetM
 private fun androidx.glance.layout.ColumnScope.RMorning(m: WidgetModel, compact: Boolean) {
     val c = GlanceTheme.colors
     RHeader("Buenos días", m.shortDate)
-    Spacer(GlanceModifier.height(10.dp))
+    Spacer(GlanceModifier.height(if (compact) 6.dp else 10.dp))
     RTitle("Mientras dormías", if (compact) 20.sp else 24.sp, 1)
-    Spacer(GlanceModifier.height(6.dp))
+    Spacer(GlanceModifier.height(if (compact) 4.dp else 6.dp))
     Column(GlanceModifier.fillMaxWidth()) { m.morning.take(if (compact) 1 else 3).forEach { l ->
         Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(GlanceModifier.size(22.dp).background(c.secondaryContainer).cornerRadius(11.dp), contentAlignment = Alignment.Center) {
@@ -280,7 +321,7 @@ private fun androidx.glance.layout.ColumnScope.RMorning(m: WidgetModel, compact:
             modifier = GlanceModifier.defaultWeight(),
         )
         val f = m.focus
-        if (f != null && f.isToday) RDone(f.id, 36.dp)
+        if (f != null && f.isToday && !f.isEvent) RDone(f.id, 36.dp)
         else RSecondary("Vale", actionRunCallback<DismissMorningAction>())
     }
 }
@@ -288,10 +329,23 @@ private fun androidx.glance.layout.ColumnScope.RMorning(m: WidgetModel, compact:
 @Composable
 private fun androidx.glance.layout.ColumnScope.RClosed(ctx: Context, m: WidgetModel, compact: Boolean) {
     val c = GlanceTheme.colors
+    // Con poca altura (widget de 2 filas) todo va más junto y "Mañana" se pone en la misma línea
+    // que la tarea; si es aún más bajo, solo lo esencial. Así el botón de abajo nunca se corta.
+    val tight = androidx.glance.LocalSize.current.height < 168.dp
     RHeader(if (m.allDoneToday) "Día completo" else "Día libre", if (m.total > 0) "${m.done} de ${m.total}" else m.shortDate)
-    Spacer(GlanceModifier.height(10.dp))
+    Spacer(GlanceModifier.height(if (compact) 6.dp else 10.dp))
     RTitle(if (m.allDoneToday) "Todo listo por hoy" else "Nada para hoy", if (compact) 21.sp else 25.sp, 1)
-    if (m.tomorrow.isNotEmpty()) {
+    if (compact) {
+        val first = m.tomorrow.firstOrNull()
+        if (first != null && !tight) {
+            Spacer(GlanceModifier.height(4.dp))
+            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (first.time != null) "Mañana" else "Sin fecha", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Bold))
+                Spacer(GlanceModifier.width(10.dp))
+                RTimeRow(first)
+            }
+        }
+    } else if (m.tomorrow.isNotEmpty()) {
         Spacer(GlanceModifier.height(8.dp))
         val tomorrowLabel = if (m.tomorrow.first().time != null) "Mañana" else "Sin fecha"
         Text(tomorrowLabel, style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Bold))
@@ -313,5 +367,67 @@ private fun androidx.glance.layout.ColumnScope.RClosed(ctx: Context, m: WidgetMo
             Spacer(GlanceModifier.defaultWeight())
             RPrimary("Apuntar algo", openApp(ctx, MainActivity.TAB_TODAY))
         }
+    }
+}
+
+/**
+ * Resumen de la noche: titular grande y puntos con más o menos peso según lo importantes que sean.
+ * Al tocarlo se abre la pantalla "Tu noche" de la app, donde Gemini Nano lo rehace con animación.
+ */
+@Composable
+private fun androidx.glance.layout.ColumnScope.RDigest(ctx: Context, m: WidgetModel, d: com.appnotis.agenda.digest.Digest, compact: Boolean) {
+    val c = GlanceTheme.colors
+    val night = openApp(ctx, MainActivity.TAB_NIGHT)
+    Column(GlanceModifier.fillMaxWidth().clickable(night)) {
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(GlanceModifier.size(8.dp).background(c.primary).cornerRadius(4.dp)) {}
+            Spacer(GlanceModifier.width(8.dp))
+            Text("Mientras dormías", maxLines = 1, style = TextStyle(color = c.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold))
+            Text(
+                "  ·  " + listOfNotNull(m.slept, if (d.total > 0) "${d.total} avisos" else null).joinToString(" · "), maxLines = 1,
+                style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp), modifier = GlanceModifier.defaultWeight(),
+            )
+            if (d.byNano) Image(ImageProvider(R.drawable.ic_sparkle), "Gemini Nano", GlanceModifier.size(14.dp), colorFilter = ColorFilter.tint(c.primary))
+        }
+        Spacer(GlanceModifier.height(if (compact) 6.dp else 10.dp))
+        RTitle(d.headline, if (compact) 19.sp else 23.sp, if (compact) 1 else 2)
+        Spacer(GlanceModifier.height(if (compact) 4.dp else 8.dp))
+        Column(GlanceModifier.fillMaxWidth()) {
+            d.points.take(if (compact) 1 else 3).forEach { p -> RPoint(p) }
+        }
+    }
+    RDivider()
+    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val first = m.firstLabel()
+        Text(
+            if (first != null) "Primero: $first" else d.footer.substringAfter(" · ", d.footer), maxLines = 1,
+            style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp), modifier = GlanceModifier.defaultWeight(),
+        )
+        Spacer(GlanceModifier.width(8.dp))
+        RSecondary("Vale", actionRunCallback<DismissMorningAction>())
+    }
+}
+
+/** Un punto del resumen: la letra de la app y el texto, más grande cuanto más importa. */
+@Composable
+private fun RPoint(p: com.appnotis.agenda.digest.DigestPoint) {
+    val c = GlanceTheme.colors
+    val strong = p.weight >= 3
+    Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            GlanceModifier.size(22.dp).background(if (strong) c.primary else c.secondaryContainer).cornerRadius(11.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(p.initial, style = TextStyle(color = if (strong) c.onPrimary else c.onSecondaryContainer, fontSize = 11.sp, fontWeight = FontWeight.Bold))
+        }
+        Spacer(GlanceModifier.width(10.dp))
+        Text(
+            p.text, maxLines = 1,
+            style = when (p.weight) {
+                3 -> TextStyle(color = c.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                2 -> TextStyle(color = c.onSurface, fontSize = 14.sp)
+                else -> TextStyle(color = c.onSurfaceVariant, fontSize = 12.sp)
+            },
+        )
     }
 }

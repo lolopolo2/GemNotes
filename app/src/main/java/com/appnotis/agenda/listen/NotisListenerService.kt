@@ -8,6 +8,7 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import com.appnotis.agenda.AppNotisApp
 import com.appnotis.agenda.ai.Analyzer
+import com.appnotis.agenda.widget.AlertDetector
 import com.appnotis.agenda.widget.OtpDetector
 import com.appnotis.agenda.widget.Signals
 import kotlinx.coroutines.launch
@@ -26,6 +27,9 @@ class NotisListenerService : NotificationListenerService() {
             when (i.action) {
                 android.content.Intent.ACTION_SCREEN_OFF -> Signals.onScreenOff(applicationContext)
                 android.content.Intent.ACTION_USER_PRESENT -> Signals.onUserPresent(applicationContext)
+                // Sin bloqueo de pantalla no llega USER_PRESENT: encender ya es estar delante.
+                android.content.Intent.ACTION_SCREEN_ON ->
+                    if (getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == false) Signals.onUserPresent(applicationContext)
             }
         }
     }
@@ -33,16 +37,19 @@ class NotisListenerService : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         Log.i(TAG, "Listener conectado")
+        instance = this
         screenshots = ScreenshotWatcher(applicationContext).also { it.start() }
         runCatching {
             registerReceiver(screen, android.content.IntentFilter().apply {
                 addAction(android.content.Intent.ACTION_SCREEN_OFF)
                 addAction(android.content.Intent.ACTION_USER_PRESENT)
+                addAction(android.content.Intent.ACTION_SCREEN_ON)
             }, RECEIVER_NOT_EXPORTED)
         }
     }
 
     override fun onListenerDisconnected() {
+        instance = null
         screenshots?.stop()
         runCatching { unregisterReceiver(screen) }
         screenshots = null
@@ -55,6 +62,11 @@ class NotisListenerService : NotificationListenerService() {
         if (sbn.packageName == packageName) return
         // Un mensaje con un código de verificación no es un plan: se enseña en el widget y ya.
         if (settings.codesInWidget && findCode(sbn)) return
+        // Llamadas perdidas y avisos del banco: al widget (solo en memoria; se quitan al quitar la notificación).
+        if (settings.alertsInWidget) AlertDetector.find(sbn.packageName, label(sbn.packageName), sbn.notification, sbn.postTime)
+            ?.let { Signals.addAlert(applicationContext, it.copy(key = sbn.key)) }
+        // Con la pantalla apagada, todo aviso va al buzón nocturno para el resumen al despertar.
+        if (settings.nightDigest && Signals.asleepSince(applicationContext) != null) collectNight(sbn)
         // En builds de depuración aceptamos también "adb shell cmd notification post" para probar.
         val debugShell = sbn.packageName == "com.android.shell" &&
             (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -75,6 +87,10 @@ class NotisListenerService : NotificationListenerService() {
         }
     }
 
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        Signals.removeAlertKey(applicationContext, sbn.key)
+    }
+
     /**
      * Códigos de verificación de cualquier app (Gmail, Mensajes, el banco…). Se quedan solo en
      * memoria para el widget y caducan solos: no se guardan ni se mandan a ningún sitio.
@@ -89,6 +105,30 @@ class NotisListenerService : NotificationListenerService() {
         val now = System.currentTimeMillis()
         Signals.setCode(applicationContext, Signals.Code(f.code, f.purpose, label(sbn.packageName) ?: "Notificación", now, now + f.validMs))
         return true
+    }
+
+    /**
+     * Guarda una notificación en el buzón nocturno (ficheros privados de la app, caduca sola).
+     * Se saltan las que no son avisos de verdad: música, descargas, navegación, sistema…
+     */
+    private fun collectNight(sbn: StatusBarNotification) {
+        val n = sbn.notification
+        if (n.flags and (Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE) != 0) return
+        if (n.category in SKIP_CATEGORIES) return
+        if (sbn.packageName == "android" || sbn.packageName == "com.android.systemui") return
+        val (sender, text) = extract(n) ?: return
+        if (text.isBlank()) return
+        val isMessage = n.category == Notification.CATEGORY_MESSAGE || n.extras?.containsKey(Notification.EXTRA_MESSAGES) == true
+        val note = com.appnotis.agenda.digest.NightNote(
+            app = label(sbn.packageName) ?: sbn.packageName.substringAfterLast('.'),
+            pkg = sbn.packageName,
+            title = sender?.take(80),
+            text = text.take(400),
+            at = sbn.postTime,
+            isMessage = isMessage,
+            isCall = n.category == Notification.CATEGORY_MISSED_CALL,
+        )
+        AppNotisApp.scope.launch { com.appnotis.agenda.digest.NightDigest.add(applicationContext, note) }
     }
 
     /** Devuelve (remitente, texto del último mensaje). */
@@ -116,6 +156,13 @@ class NotisListenerService : NotificationListenerService() {
     }.getOrNull()
 
     companion object {
+        /** El servicio conectado (o null): «Tu noche» lo usa para abrir el aviso original. */
+        @Volatile var instance: NotisListenerService? = null
         private const val TAG = "NotisListener"
+        private val SKIP_CATEGORIES = setOf(
+            Notification.CATEGORY_TRANSPORT, Notification.CATEGORY_PROGRESS, Notification.CATEGORY_SERVICE,
+            Notification.CATEGORY_SYSTEM, Notification.CATEGORY_STATUS, Notification.CATEGORY_NAVIGATION,
+            Notification.CATEGORY_STOPWATCH, Notification.CATEGORY_LOCATION_SHARING, Notification.CATEGORY_WORKOUT,
+        )
     }
 }
