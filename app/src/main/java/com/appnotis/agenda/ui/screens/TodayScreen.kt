@@ -2,6 +2,7 @@ package com.appnotis.agenda.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -48,6 +49,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +71,7 @@ import com.appnotis.agenda.ui.components.Sparkle
 import com.appnotis.agenda.ui.components.geminiGlow
 import com.appnotis.agenda.ui.components.softShadow
 import com.appnotis.agenda.ui.components.pressScale
+import com.appnotis.agenda.ui.components.enterUp
 import com.appnotis.agenda.ui.theme.Nx
 import java.time.LocalDate
 import java.time.ZoneId
@@ -103,20 +107,41 @@ fun TodayScreen(
 
     ) {
         item {
-            Column(Modifier.padding(top = 12.dp, bottom = 6.dp)) {
+            Column(Modifier.padding(top = 12.dp, bottom = 6.dp).enterUp(0)) {
                 Text(Fmt.greeting(), style = MaterialTheme.typography.labelMedium, color = Nx.TextDim)
                 Text("Mi agenda", style = MaterialTheme.typography.displaySmall, color = Nx.Text)
                 Text(Fmt.longDate(), style = MaterialTheme.typography.bodyMedium, color = Nx.TextFaint)
             }
         }
         item {
-            GlassCard(highlighted = pendingToday.isNotEmpty(), tint = Nx.Blue, corner = 26.dp) {
+            GlassCard(Modifier.enterUp(1), highlighted = pendingToday.isNotEmpty(), tint = Nx.Blue, corner = 26.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val progress by animateFloatAsState(
-                        if (todayTasks.isEmpty()) 0f else doneToday / todayTasks.size.toFloat(), spring(), label = "p"
-                    )
-                    ProgressRing(progress, size = 56.dp) {
-                        Text("${pendingToday.size}", style = MaterialTheme.typography.titleLarge, color = Nx.Text)
+                    // Al abrir, el anillo se llena desde cero; luego sigue cada cambio con suavidad.
+                    val target = if (todayTasks.isEmpty()) 0f else doneToday / todayTasks.size.toFloat()
+                    val ring = remember { androidx.compose.animation.core.Animatable(0f) }
+                    androidx.compose.runtime.LaunchedEffect(target) {
+                        ring.animateTo(target, androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)))
+                    }
+                    val allDone = todayTasks.isNotEmpty() && pendingToday.isEmpty()
+                    ProgressRing(ring.value, size = 56.dp) {
+                        // En el centro: lo que queda (el número sube o baja al cambiar) o un check que se dibuja.
+                        androidx.compose.animation.AnimatedContent(
+                            if (allDone) -1 else if (todayTasks.isEmpty()) -2 else pendingToday.size,
+                            transitionSpec = {
+                                val up = targetState < initialState
+                                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, 80)) +
+                                    androidx.compose.animation.slideInVertically(spring(dampingRatio = 0.7f, stiffness = 400f)) { if (up) it / 2 else -it / 2})
+                                    .togetherWith(androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) +
+                                        androidx.compose.animation.slideOutVertically { if (up) -it / 2 else it / 2 })
+                            },
+                            label = "ringCenter",
+                        ) { n ->
+                            when (n) {
+                                -1 -> com.appnotis.agenda.ui.components.DrawnCheck(size = 26.dp, color = MaterialTheme.colorScheme.primary, stroke = 3.dp, delayMs = 500)
+                                -2 -> Sparkle(size = 22.dp)
+                                else -> Text("$n", style = MaterialTheme.typography.titleLarge, color = Nx.Text)
+                            }
+                        }
                     }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
@@ -163,7 +188,7 @@ fun TodayScreen(
         }
 
         if (setupNeeded) item {
-            GlassCard(Modifier.fillMaxWidth().clickable(onClick = onSetup), tint = Nx.Amber, corner = 20.dp, padding = 14.dp) {
+            GlassCard(Modifier.fillMaxWidth().enterUp(2).clickable(onClick = onSetup), tint = Nx.Amber, corner = 20.dp, padding = 14.dp) {
                 Text("Termina de configurar GemNotes", style = MaterialTheme.typography.titleSmall, color = Nx.Text)
                 Text("Faltan permisos para leer mensajes, avisarte o mostrar la barra en vivo. Toca para revisarlos.", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
             }
@@ -195,7 +220,9 @@ fun TodayScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("COMPLETADAS (${doneOther.size})", style = MaterialTheme.typography.labelSmall, color = Nx.TextFaint, modifier = Modifier.weight(1f))
-                    Icon(if (showDone) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = Nx.TextFaint)
+                    // La flecha gira (no cambia de golpe) al abrir y cerrar.
+                    val turn by animateFloatAsState(if (showDone) 180f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "chev")
+                    Icon(Icons.Outlined.ExpandMore, if (showDone) "Ocultar completadas" else "Ver completadas", tint = Nx.TextFaint, modifier = Modifier.graphicsLayer { rotationZ = turn })
                 }
             }
             if (showDone) items(doneOther, key = { it.id }) { TaskRow(it, false, onToggle, onEdit, showDay = true, modifier = Modifier.animateItem()) }
@@ -289,21 +316,52 @@ fun TaskRow(task: Task, isNext: Boolean, onToggle: (Task) -> Unit, onEdit: (Task
     }
 }
 
+/**
+ * Círculo de hecho. Al marcarlo: se rellena con un rebote, una onda sale hacia fuera y el check
+ * se dibuja solo. El toque es más grande que el círculo (Compose lo amplía a 48 dp).
+ */
 @Composable
 private fun CheckCircle(done: Boolean, onClick: () -> Unit) {
-    val scale by animateFloatAsState(if (done) 1f else 0.6f, spring(dampingRatio = 0.45f), label = "s")
+    val fill by animateFloatAsState(if (done) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = 520f), label = "fill")
+    val burst = remember { androidx.compose.animation.core.Animatable(1f) }
+    var was by remember { mutableStateOf(done) }
+    // Las que ya estaban hechas al abrir no se animan; solo las que marcas ahora.
+    var toggled by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(done) {
+        if (done != was) toggled = true
+        if (done && !was) {
+            burst.snapTo(0f)
+            burst.animateTo(1f, androidx.compose.animation.core.tween(560, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        }
+        was = done
+    }
+    val green = Nx.Green
+    val rim = Nx.TextDim.copy(alpha = 0.6f)
     Box(
         Modifier
             .size(26.dp)
-            .clip(CircleShape)
-            .background(animateColorAsState(if (done) Nx.Green else Color.Transparent, label = "c").value)
-            .border(1.6.dp, if (done) Color.Transparent else Nx.TextDim.copy(alpha = 0.6f), CircleShape)
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = androidx.compose.material3.ripple(bounded = false, radius = 22.dp),
+                role = androidx.compose.ui.semantics.Role.Checkbox,
+                onClickLabel = if (done) "Marcar como pendiente" else "Marcar como hecha",
+                onClick = onClick,
+            )
+            .drawBehind {
+                val r = size.minDimension / 2
+                // Borde (se desvanece al rellenarse) y relleno verde que crece con rebote.
+                drawCircle(rim.copy(alpha = rim.alpha * (1f - fill).coerceIn(0f, 1f)), r - 0.8.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx()))
+                drawCircle(green, r * fill.coerceAtLeast(0f))
+                // Onda: un aro que se expande y se apaga.
+                val b = burst.value
+                if (b < 1f) drawCircle(
+                    green.copy(alpha = 0.55f * (1f - b)), r * (1f + 0.75f * b),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx() * (1f - b) + 0.5f),
+                )
+            },
         contentAlignment = Alignment.Center,
     ) {
-        AnimatedVisibility(done) {
-            Icon(Icons.Outlined.Check, "Hecha", tint = Nx.OnGreen, modifier = Modifier.size(18.dp).scale(scale))
-        }
+        if (done) com.appnotis.agenda.ui.components.DrawnCheck(size = 18.dp, color = Nx.OnGreen, stroke = 2.2.dp, delayMs = 90, animate = toggled)
     }
 }
 

@@ -62,7 +62,7 @@ private fun edgeOf(x: Float, y: Float): Float {
 }
 
 /** Silueta del destello (para rellenarla), centrada y con radio [r]. */
-private fun sparklePath(cx: Float, cy: Float, r: Float) = androidx.compose.ui.graphics.Path().apply {
+internal fun sparklePath(cx: Float, cy: Float, r: Float) = androidx.compose.ui.graphics.Path().apply {
     val k = BODY * r
     moveTo(cx, cy - r)
     cubicTo(cx, cy - k, cx + k, cy, cx + r, cy)

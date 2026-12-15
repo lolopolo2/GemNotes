@@ -193,6 +193,11 @@ private fun lerpOver(base: Color, tint: Color, amount: Float): Color =
 /** Destello de cuatro puntas con degradado Gemini. */
 @Composable
 fun Sparkle(modifier: Modifier = Modifier, size: Dp = 18.dp, spinning: Boolean = false, colors: List<Color> = Nx.gemini) {
+    // Al aparecer, la estrella "brota": crece con un pequeño rebote y gira un octavo de vuelta.
+    val pop = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 260f))
+    }
     // Batería: la transición infinita solo existe mientras gira; quieta no pide fotogramas.
     var rot = 0f
     var pulse = 1f
@@ -202,18 +207,16 @@ fun Sparkle(modifier: Modifier = Modifier, size: Dp = 18.dp, spinning: Boolean =
         pulse = t.animateFloat(0.85f, 1.1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse").value
     }
     Canvas(modifier.size(size)) {
-        val s = this.size.minDimension * pulse
+        val p0 = pop.value
+        val s = this.size.minDimension * pulse * (0.4f + 0.6f * p0)
         val c = center
-        val p = Path().apply {
-            moveTo(c.x, c.y - s / 2)
-            quadraticTo(c.x + s * 0.06f, c.y - s * 0.06f, c.x + s / 2, c.y)
-            quadraticTo(c.x + s * 0.06f, c.y + s * 0.06f, c.x, c.y + s / 2)
-            quadraticTo(c.x - s * 0.06f, c.y + s * 0.06f, c.x - s / 2, c.y)
-            quadraticTo(c.x - s * 0.06f, c.y - s * 0.06f, c.x, c.y - s / 2)
-            close()
-        }
-        rotate(rot) {
-            drawPath(p, Brush.linearGradient(colors, Offset(c.x - s / 2, c.y - s / 2), Offset(c.x + s / 2, c.y + s / 2)))
+        // Misma forma que la estrella de carga: destello de cuatro puntas con el cuerpo redondeado.
+        val p = sparklePath(c.x, c.y, s / 2)
+        rotate(rot - 45f * (1f - p0)) {
+            drawPath(
+                p, Brush.linearGradient(colors, Offset(c.x - s / 2, c.y - s / 2), Offset(c.x + s / 2, c.y + s / 2)),
+                alpha = p0.coerceIn(0f, 1f),
+            )
         }
     }
 }

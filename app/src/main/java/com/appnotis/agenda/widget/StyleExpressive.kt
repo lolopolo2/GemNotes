@@ -346,11 +346,29 @@ private fun androidx.glance.layout.ColumnScope.EClosed(ctx: Context, m: WidgetMo
         if (m.allDoneToday) "Día completo" else "Día libre",
         if (m.total > 0) "${m.done} de ${m.total}" else m.shortDate, Tone.Primary,
     )
-    Spacer(GlanceModifier.height(8.dp))
+    Spacer(GlanceModifier.height(if (compact) 6.dp else 8.dp))
     Text(
         if (m.allDoneToday) "Todo listo por hoy" else "Nada para hoy", maxLines = 1,
-        style = TextStyle(color = c.onSurface, fontSize = if (compact) 20.sp else 24.sp, fontWeight = FontWeight.Bold),
+        style = TextStyle(color = c.onSurface, fontSize = if (compact) 18.sp else 24.sp, fontWeight = FontWeight.Bold),
     )
+    val first = m.tomorrow.firstOrNull()
+    if (first != null && compact && androidx.glance.LocalSize.current.height >= 168.dp) {
+        // En 4×2 bajito cabe una fila con lo primero de mañana (así no queda un hueco vacío).
+        Spacer(GlanceModifier.height(6.dp))
+        Row(
+            GlanceModifier.fillMaxWidth().height(34.dp).background(c.surfaceVariant).cornerRadius(14.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (first.time != null) "Mañana" else "Sin fecha", maxLines = 1, modifier = GlanceModifier.width(64.dp),
+                style = TextStyle(color = c.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+            )
+            Text(
+                listOfNotNull(first.time, first.title).joinToString(" · "), maxLines = 1,
+                style = TextStyle(color = c.onSurface, fontSize = 14.sp),
+            )
+        }
+    }
     if (m.tomorrow.isNotEmpty() && !compact) {
         Spacer(GlanceModifier.height(6.dp))
         val label = if (m.tomorrow.first().time != null) "Mañana" else "Sin fecha"

@@ -16,6 +16,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -59,5 +60,43 @@ fun Modifier.enterUp(index: Int = 0): Modifier = composed {
     this.graphicsLayer {
         alpha = p.value
         translationY = (1f - p.value) * shift
+    }
+}
+
+/**
+ * Check que se dibuja solo (el trazo avanza de izquierda a derecha), como los de la app de Claude.
+ * Se anima cada vez que entra en la composición.
+ */
+@androidx.compose.runtime.Composable
+fun DrawnCheck(
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = 20.dp,
+    color: androidx.compose.ui.graphics.Color,
+    stroke: androidx.compose.ui.unit.Dp = 2.4.dp,
+    delayMs: Long = 0,
+    animate: Boolean = true,
+) {
+    val t = remember { Animatable(if (animate) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        delay(delayMs)
+        t.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+    }
+    androidx.compose.foundation.Canvas(modifier.then(Modifier.size(size))) {
+        val w = this.size.width
+        val h = this.size.height
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.20f, h * 0.53f)
+            lineTo(w * 0.42f, h * 0.74f)
+            lineTo(w * 0.80f, h * 0.30f)
+        }
+        val pm = androidx.compose.ui.graphics.PathMeasure().apply { setPath(path, false) }
+        val seg = androidx.compose.ui.graphics.Path()
+        pm.getSegment(0f, pm.length * t.value, seg, true)
+        drawPath(
+            seg, color,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                stroke.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round,
+            ),
+        )
     }
 }
