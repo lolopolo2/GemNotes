@@ -64,6 +64,7 @@ import com.appnotis.agenda.data.Origin
 import com.appnotis.agenda.data.SuggestionStatus
 import com.appnotis.agenda.data.Task
 import com.appnotis.agenda.notify.LiveProgress
+import com.appnotis.agenda.ui.components.sparkleBurst
 import com.appnotis.agenda.ui.components.GlassCard
 import com.appnotis.agenda.ui.components.Pill
 import com.appnotis.agenda.ui.components.ProgressRing
@@ -123,7 +124,16 @@ fun TodayScreen(
                         ring.animateTo(target, androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)))
                     }
                     val allDone = todayTasks.isNotEmpty() && pendingToday.isEmpty()
-                    ProgressRing(ring.value, size = 56.dp) {
+                    // Sin nada para hoy, en vez del anillo vacío está Gemi (y de noche, dormida).
+                    if (todayTasks.isEmpty()) {
+                        val h = java.time.LocalTime.now().hour
+                        com.appnotis.agenda.ui.components.Gemi(
+                            size = 56.dp,
+                            mood = if (h >= 23 || h < 7) com.appnotis.agenda.ui.components.Mood.Sleep else com.appnotis.agenda.ui.components.Mood.Idle,
+                        )
+                    } else
+                    // Al terminar la última tarea del día, un estallido de destellos sale del anillo.
+                    ProgressRing(ring.value, Modifier.sparkleBurst(if (allDone) todayTasks.size else null), size = 56.dp) {
                         // En el centro: lo que queda (el número sube o baja al cambiar) o un check que se dibuja.
                         androidx.compose.animation.AnimatedContent(
                             if (allDone) -1 else if (todayTasks.isEmpty()) -2 else pendingToday.size,
@@ -242,8 +252,8 @@ private fun SectionHeader(text: String, color: Color = Nx.TextFaint) {
 private fun EmptyHint() {
     GlassCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Sparkle(size = 22.dp)
-            Spacer(Modifier.width(12.dp))
+            com.appnotis.agenda.ui.components.Gemi(size = 60.dp)
+            Spacer(Modifier.width(10.dp))
             Column {
                 Text("Cuéntale a Nano qué tienes que hacer", style = MaterialTheme.typography.titleSmall, color = Nx.Text)
                 Text(

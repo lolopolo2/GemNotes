@@ -400,6 +400,8 @@ private fun AppDot(app: String, size: Dp, strong: Boolean) {
 private fun Empty() {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.staggerIn(0)) {
+        // Gemi duerme hasta que haya algo que contarte.
+        com.appnotis.agenda.ui.components.Gemi(Modifier.padding(bottom = 4.dp), size = 112.dp, mood = com.appnotis.agenda.ui.components.Mood.Sleep)
         Text("Aún no hay resumen", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = cs.onSurface)
         Spacer(Modifier.height(8.dp))
         Text(

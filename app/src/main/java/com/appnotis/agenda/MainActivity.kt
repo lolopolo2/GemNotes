@@ -67,6 +67,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.fillMaxHeight
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -354,92 +359,133 @@ private val tabOrder = listOf(MainActivity.TAB_TODAY, MainActivity.TAB_SUGGESTIO
 
 @Composable
 private fun GlassNavBar(selected: String, badge: Int, items: List<NavItem>, onSelect: (String) -> Unit) {
-    // Barra plana (Material 3 Expressive): la pestaña activa se abre en una píldora con su nombre.
-    // Las píldoras se reparten con el mismo hueco entre ellas y 6 dp hasta los bordes; cada pestaña
-    // responde hasta la mitad del hueco (sin zonas muertas) y se puede deslizar el dedo por la barra.
+    // Barra deslizable: las pestañas miden lo mismo y una píldora se desliza por debajo. Se puede
+    // arrastrar (la píldora sigue al dedo, se levanta y se estira con la velocidad; al soltar encaja
+    // con un rebote en la más cercana) o tocar un apartado (la píldora viaja hasta él).
     val cs = MaterialTheme.colorScheme
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val n = items.size.coerceAtLeast(1)
+    val selIndex = items.indexOfFirst { it.key == selected }.coerceAtLeast(0)
+    val thumb = remember { androidx.compose.animation.core.Animatable(selIndex.toFloat()) }
+    var dragging by remember { mutableStateOf(false) }
+    var dragVel by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var trackPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val currentSelected by androidx.compose.runtime.rememberUpdatedState(selected)
     val currentOnSelect by androidx.compose.runtime.rememberUpdatedState(onSelect)
-    val rights = remember { IntArray(8) } // borde derecho de cada pestaña, en px
-    fun pick(x: Float) {
-        val i = items.indices.firstOrNull { x < rights[it] } ?: items.lastIndex
-        val key = items[i].key
+    val snap = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.72f, stiffness = 420f)
+    // Si la pestaña cambia desde fuera (un botón de otra pantalla), la píldora viaja sola.
+    androidx.compose.runtime.LaunchedEffect(selIndex) { if (!dragging) thumb.animateTo(selIndex.toFloat(), snap) }
+    fun slotPx() = (trackPx / n.toFloat()).coerceAtLeast(1f)
+    fun posAt(x: Float) = ((x - slotPx() / 2) / slotPx()).coerceIn(0f, (n - 1).toFloat())
+    fun follow(pos: Float) {
+        val key = items[kotlin.math.round(pos).toInt().coerceIn(0, n - 1)].key
         if (key != currentSelected) {
             currentOnSelect(key)
             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
         }
     }
-    val sources = remember(items.size) { List(items.size) { androidx.compose.foundation.interaction.MutableInteractionSource() } }
-    androidx.compose.ui.layout.Layout(
-        content = {
-            items.forEachIndexed { k, item ->
-                val sel = item.key == selected
-                // Zona táctil de la pestaña (invisible, ocupa todo su tramo de barra).
-                Box(
-                    Modifier
-                        .clickable(sources[k], indication = null, role = androidx.compose.ui.semantics.Role.Tab) { onSelect(item.key) }
-                        .semantics { contentDescription = item.label; this.selected = sel }
-                )
-                // La píldora que se ve: se hunde y hace la onda con el toque de su zona.
-                val pill by androidx.compose.animation.animateColorAsState(if (sel) cs.secondaryContainer else Color.Transparent, androidx.compose.animation.core.spring(stiffness = 600f), label = "nav")
-                Row(
-                    Modifier
-                        .clearAndSetSemantics { }
-                        .pressScale(sources[k], 0.9f)
-                        .clip(RoundedCornerShape(50))
-                        .background(pill)
-                        .indication(sources[k], androidx.compose.material3.ripple())
-                        .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f))
-                        .padding(horizontal = if (sel) 20.dp else 18.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    BadgedBox(badge = {
-                        if (item.key == MainActivity.TAB_SUGGESTIONS && badge > 0) Badge(containerColor = cs.primary, contentColor = cs.onPrimary) { Text("$badge") }
-                    }) {
-                        Icon(item.icon, null, tint = if (sel) cs.onSecondaryContainer else cs.onSurfaceVariant, modifier = Modifier.size(24.dp))
-                    }
-                    if (sel) {
-                        Spacer(Modifier.width(8.dp))
-                        Text(item.label, style = MaterialTheme.typography.labelLarge, color = cs.onSecondaryContainer, maxLines = 1, softWrap = false)
-                    }
-                }
-            }
-        },
-        modifier = Modifier
+    val lift by androidx.compose.animation.core.animateFloatAsState(
+        if (dragging) 1.06f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 500f), label = "lift",
+    )
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Box(
+        Modifier
             .fillMaxWidth()
             .softShadow(RoundedCornerShape(32.dp))
             .clip(RoundedCornerShape(32.dp))
             .background(Nx.Card)
-            .pointerInput(items) {
+            .padding(6.dp)
+            .onSizeChanged { trackPx = it.width }
+            .pointerInput(n) {
+                val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
                 detectHorizontalDragGestures(
-                    onDragStart = { pick(it.x) },
-                ) { change, _ -> change.consume(); pick(change.position.x) }
+                    onDragStart = { o ->
+                        dragging = true
+                        tracker.resetTracking()
+                        scope.launch { thumb.animateTo(posAt(o.x), androidx.compose.animation.core.spring(stiffness = 1400f)) }
+                    },
+                    onDragEnd = {
+                        // Un lanzamiento rápido pasa a la siguiente aunque no hayas llegado a la mitad.
+                        val v = tracker.calculateVelocity().x / slotPx()
+                        val target = kotlin.math.round(thumb.value + v * 0.12f).toInt().coerceIn(0, n - 1)
+                        dragging = false
+                        dragVel = 0f
+                        follow(target.toFloat())
+                        scope.launch { thumb.animateTo(target.toFloat(), snap, initialVelocity = v) }
+                    },
+                    onDragCancel = {
+                        dragging = false
+                        dragVel = 0f
+                        scope.launch { thumb.animateTo(kotlin.math.round(thumb.value), snap) }
+                    },
+                ) { change, _ ->
+                    change.consume()
+                    tracker.addPosition(change.uptimeMillis, change.position)
+                    dragVel = tracker.calculateVelocity().x / slotPx()
+                    val p = posAt(change.position.x)
+                    scope.launch { thumb.snapTo(p) }
+                    follow(p)
+                }
             },
-    ) { measurables, constraints ->
-        val n = items.size
-        val width = constraints.maxWidth
-        val edge = 6.dp.roundToPx()
-        val vpad = 8.dp.roundToPx()
-        val pills = List(n) { measurables[2 * it + 1].measure(androidx.compose.ui.unit.Constraints()) }
-        val height = (pills.maxOfOrNull { it.height } ?: 0) + 2 * vpad
-        val gap = if (n > 1) ((width - 2 * edge - pills.sumOf { it.width }).coerceAtLeast(0)) / (n - 1) else 0
-        val xs = IntArray(n)
-        var x = edge
-        for (i in 0 until n) { xs[i] = x; x += pills[i].width + gap }
-        // Cada zona táctil llega hasta la mitad del hueco con la siguiente (la última, hasta el borde).
-        val lefts = IntArray(n);
-        for (i in 0 until n) {
-            lefts[i] = if (i == 0) 0 else rights[i - 1]
-            rights[i] = if (i == n - 1) width else xs[i] + pills[i].width + gap / 2
-        }
-        val hits = List(n) { i ->
-            measurables[2 * i].measure(androidx.compose.ui.unit.Constraints.fixed((rights[i] - lefts[i]).coerceAtLeast(0), height))
-        }
-        layout(width, height) {
-            for (i in 0 until n) {
-                hits[i].place(lefts[i], 0)
-                pills[i].place(xs[i], (height - pills[i].height) / 2)
+    ) {
+        val slotDp = with(density) { slotPx().toDp() }
+        // La píldora: se estira en la dirección del movimiento y se levanta al arrastrarla.
+        Box(
+            Modifier
+                .graphicsLayer {
+                    translationX = thumb.value * slotPx()
+                    val v = if (dragging) dragVel else thumb.velocity
+                    val stretch = (kotlin.math.abs(v) * 0.035f).coerceAtMost(0.22f)
+                    scaleX = lift * (1f + stretch)
+                    scaleY = lift * (1f - stretch * 0.3f)
+                }
+                .width(slotDp)
+                .height(52.dp)
+                .clip(RoundedCornerShape(50))
+                .background(cs.secondaryContainer),
+        )
+        Row(Modifier.fillMaxWidth().height(52.dp)) {
+            items.forEachIndexed { k, item ->
+                val sel = item.key == selected
+                // Lo cerca que está la píldora (1 encima, 0 lejos): el nombre aparece poco a poco.
+                val near = (1f - kotlin.math.abs(thumb.value - k)).coerceIn(0f, 1f)
+                val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(src, indication = null, role = androidx.compose.ui.semantics.Role.Tab) {
+                            if (!sel) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            onSelect(item.key)
+                        }
+                        .semantics { contentDescription = item.label; this.selected = sel },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(Modifier.clearAndSetSemantics { }.pressScale(src, 0.86f), verticalAlignment = Alignment.CenterVertically) {
+                        BadgedBox(badge = {
+                            if (item.key == MainActivity.TAB_SUGGESTIONS && badge > 0) Badge(containerColor = cs.primary, contentColor = cs.onPrimary) { Text("$badge") }
+                        }) {
+                            Icon(
+                                item.icon, null, modifier = Modifier.size(24.dp),
+                                tint = androidx.compose.ui.graphics.lerp(cs.onSurfaceVariant, cs.onSecondaryContainer, near),
+                            )
+                        }
+                        val gap = with(density) { 8.dp.roundToPx() }
+                        Text(
+                            item.label, maxLines = 1, softWrap = false, color = cs.onSecondaryContainer,
+                            style = if (n > 3) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                            modifier = Modifier
+                                .clipToBounds()
+                                .layout { m, _ ->
+                                    val p = m.measure(androidx.compose.ui.unit.Constraints())
+                                    val w = ((p.width + gap) * near).toInt()
+                                    layout(w, p.height) { p.placeRelative(gap, 0) }
+                                }
+                                .graphicsLayer { alpha = near * near * near },
+                        )
+                    }
+                }
             }
         }
     }

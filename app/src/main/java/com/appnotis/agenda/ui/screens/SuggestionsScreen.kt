@@ -66,17 +66,30 @@ fun SuggestionsScreen(
             }
         }
         if (!listening) item {
-            GlassCard(Modifier.fillMaxWidth(), tint = Nx.Amber) {
-                Text("El detector está apagado", style = MaterialTheme.typography.titleSmall, color = Nx.Text)
-                Text("Dale acceso a las notificaciones para detectar planes en tus mensajes.", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
-                TextButton(onClick = onOpenSettings) { Text("Activar en Ajustes") }
+            GlassCard(Modifier.fillMaxWidth().enterUp(1), tint = Nx.Amber) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Gemi con antifaz: sin permiso no mira tus mensajes.
+                    com.appnotis.agenda.ui.components.Gemi(size = 60.dp, mood = com.appnotis.agenda.ui.components.Mood.Private)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("El detector está apagado", style = MaterialTheme.typography.titleSmall, color = Nx.Text)
+                        Text("Sin acceso a las notificaciones no leo nada. Actívalo para detectar planes en tus mensajes.", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
+                    }
+                }
+                TextButton(onClick = onOpenSettings, modifier = Modifier.align(Alignment.End)) { Text("Activar en Ajustes") }
             }
         }
         if (pending.isEmpty()) item {
             GlassCard(Modifier.fillMaxWidth().enterUp(1)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Sparkle(size = 20.dp)
-                    Spacer(Modifier.width(12.dp))
+                    // Sin planes, Gemi echa una siesta (tócala y se despierta un momento).
+                    if (listening) {
+                        com.appnotis.agenda.ui.components.Gemi(size = 60.dp, mood = com.appnotis.agenda.ui.components.Mood.Sleep)
+                        Spacer(Modifier.width(10.dp))
+                    } else {
+                        Sparkle(size = 20.dp)
+                        Spacer(Modifier.width(12.dp))
+                    }
                     Text("Nada pendiente. Cuando alguien te proponga un plan, aparecerá aquí.", color = Nx.TextDim, style = MaterialTheme.typography.bodyMedium)
                 }
             }
