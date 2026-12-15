@@ -108,6 +108,8 @@ class WidgetDebugReceiver : BroadcastReceiver() {
                     ).forEach { com.appnotis.agenda.digest.NightDigest.add(ctx, it) }
                 }
                 if (intent.getBooleanExtra("wake", false)) Signals.onUserPresent(ctx)
+                // Solo depuración: enseña (o quita) la animación de "IA trabajando" en el widget.
+                intent.getStringExtra("ai")?.let { if (it.isEmpty()) Signals.aiEnd() else Signals.aiStart(it) }
                 if (intent.getBooleanExtra("seed", false)) {
                     val now = System.currentTimeMillis()
                     val zone = java.time.ZoneId.systemDefault()

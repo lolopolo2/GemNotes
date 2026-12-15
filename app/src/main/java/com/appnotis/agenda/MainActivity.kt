@@ -80,6 +80,7 @@ import com.appnotis.agenda.ui.components.AuroraBackground
 import com.appnotis.agenda.ui.components.frostSource
 import com.appnotis.agenda.ui.components.frosted
 import com.appnotis.agenda.ui.components.softShadow
+import com.appnotis.agenda.ui.components.pressScale
 import com.appnotis.agenda.ui.components.Sparkle
 import com.appnotis.agenda.ui.screens.CaptureSheet
 import com.appnotis.agenda.ui.screens.CapturesScreen
@@ -356,11 +357,14 @@ private fun GlassNavBar(selected: String, badge: Int, items: List<NavItem>, onSe
         items.forEach { item ->
             val sel = item.key == selected
             val pill by androidx.compose.animation.animateColorAsState(if (sel) cs.secondaryContainer else Color.Transparent, androidx.compose.animation.core.spring(stiffness = 600f), label = "nav")
+            val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             Row(
                 Modifier
+                    .pressScale(src, 0.9f)
                     .clip(RoundedCornerShape(50))
                     .background(pill)
-                    .clickable { onSelect(item.key) }
+                    .clickable(src, androidx.compose.material3.ripple()) { onSelect(item.key) }
+
                     .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f))
                     .padding(horizontal = if (sel) 20.dp else 18.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,

@@ -71,6 +71,7 @@ import com.appnotis.agenda.ui.components.Pill
 import com.appnotis.agenda.ui.components.Sparkle
 import com.appnotis.agenda.ui.components.geminiGlow
 import com.appnotis.agenda.ui.components.softShadow
+import com.appnotis.agenda.ui.components.AiLoader
 import com.appnotis.agenda.ui.components.frosted
 import com.appnotis.agenda.ui.theme.Nx
 
@@ -194,7 +195,11 @@ fun ComposerOverlay(
                         is ComposerState.Thinking -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             Text("“${st.text}”", style = MaterialTheme.typography.titleLarge, color = Nx.Text)
                             GlassCard(Modifier.fillMaxWidth(), highlighted = true, tint = Nx.Violet) {
-                                ShimmerText("Nano lo está entendiendo…")
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    AiLoader(size = 40.dp)
+                                    Spacer(Modifier.width(12.dp))
+                                    ShimmerText("Nano lo está entendiendo…")
+                                }
                                 Spacer(Modifier.height(14.dp))
                                 SkeletonLine(0.7f); Spacer(Modifier.height(10.dp)); SkeletonLine(0.45f); Spacer(Modifier.height(10.dp)); SkeletonLine(0.55f)
                             }

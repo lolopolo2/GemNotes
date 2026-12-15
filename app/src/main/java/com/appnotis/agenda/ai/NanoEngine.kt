@@ -102,13 +102,14 @@ object NanoEngine {
      * Genera texto con Nano. Lanza [NanoException] si no se puede (segundo plano,
      * modelo no disponible, error), para que el llamador use las reglas locales.
      */
-    suspend fun generate(prompt: String, image: Bitmap? = null, maxTokens: Int = 400): String = lock.withLock {
+    suspend fun generate(prompt: String, image: Bitmap? = null, maxTokens: Int = 400, what: String = "Gemini Nano está pensando…"): String = lock.withLock {
         // AICore rechaza las peticiones sin una pantalla nuestra delante: no lo despertamos para nada.
         val visible = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         if (!visible) throw NanoException(Failure.Background)
         if (_status.value != Status.AVAILABLE && refresh() != Status.AVAILABLE) {
             throw NanoException(Failure.Unavailable)
         }
+        com.appnotis.agenda.widget.Signals.aiStart(what)
         try {
             val request = if (image != null) {
                 generateContentRequest(ImagePart(image), TextPart(prompt)) {
@@ -143,6 +144,8 @@ object NanoEngine {
         } catch (e: Exception) {
             Log.w(TAG, "Nano excepción", e)
             throw NanoException(Failure.Error(e.message ?: e.javaClass.simpleName))
+        } finally {
+            com.appnotis.agenda.widget.Signals.aiEnd()
         }
     }
 }

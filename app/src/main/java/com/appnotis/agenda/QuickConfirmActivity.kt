@@ -159,7 +159,7 @@ private fun QuickCard(id: String, close: () -> Unit) {
                 // Fondo más opaco para que se lea sobre cualquier pantalla
                 Column(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Sparkle(size = 14.dp, spinning = phase == Phase.Refining)
+                        if (phase == Phase.Refining) com.appnotis.agenda.ui.components.AiLoader(size = 20.dp) else Sparkle(size = 14.dp)
                         Spacer(Modifier.width(6.dp))
                         Text(
                             when (phase) {

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Estrella de puntos que "piensa": la usa el widget mientras la IA trabaja. -->
+<animation-list xmlns:android="http://schemas.android.com/apk/res/android" android:oneshot="false">
+    <item android:drawable="@drawable/ai_dots_00" android:duration="90" />
+    <item android:drawable="@drawable/ai_dots_01" android:duration="90" />
+    <item android:drawable="@drawable/ai_dots_02" android:duration="90" />
+    <item android:drawable="@drawable/ai_dots_03" android:duration="90" />
+    <item android:drawable="@drawable/ai_dots_04" android:duration="90" />
+    <item android:drawable="@drawable/ai_dots_05" android:duration="90" />
+    <item android:drawable="@drawable/ai_dots_06" android:duration="90" />
+    <item android:drawable="@drawable/ai_dots_07" android:duration="90" />
+    <item android:drawable="@drawable/ai_dots_08" android:duration="90" />
+    <item android:drawable="@drawable/ai_dots_09" android:duration="90" />
+    <item android:drawable="@drawable/ai_dots_10" android:duration="90" />
+    <item android:drawable="@drawable/ai_dots_11" android:duration="90" />
+    <item android:drawable="@drawable/ai_dots_12" android:duration="90" />
+    <item android:drawable="@drawable/ai_dots_13" android:duration="90" />
+    <item android:drawable="@drawable/ai_dots_14" android:duration="90" />
+    <item android:drawable="@drawable/ai_dots_15" android:duration="90" />
+</animation-list>

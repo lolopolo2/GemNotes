@@ -112,6 +112,23 @@ object Signals {
     fun nextExpiry(ctx: Context, now: Long = System.currentTimeMillis()): Long? =
         listOfNotNull(code(now)?.expiresAt, morning(ctx, now)?.until).minOrNull()
 
+    // ---- IA trabajando ----
+
+    /** Qué está haciendo Gemini Nano ahora mismo (null = nada). Solo en memoria. */
+    @Volatile var aiWork: String? = null
+        private set
+
+    fun aiStart(what: String) {
+        aiWork = what
+        refresh(AppNotisApp.instance)
+    }
+
+    fun aiEnd() {
+        if (aiWork == null) return
+        aiWork = null
+        refresh(AppNotisApp.instance)
+    }
+
     fun refresh(ctx: Context) {
         version.value++
         val app = ctx.applicationContext

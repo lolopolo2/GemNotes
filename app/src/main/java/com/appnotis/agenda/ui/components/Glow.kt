@@ -286,7 +286,7 @@ fun Bubbles(modifier: Modifier = Modifier, build: BubbleScope.() -> Unit) {
                 bottomStart = if (i == items.lastIndex) big else small, bottomEnd = if (i == items.lastIndex) big else small,
             )
             Column(
-                Modifier.fillMaxWidth().softShadow(shape, 3.dp).clip(shape).background(Nx.Card).padding(pad),
+                Modifier.fillMaxWidth().enterUp(i).softShadow(shape, 3.dp).clip(shape).background(Nx.Card).padding(pad),
                 content = content,
             )
         }

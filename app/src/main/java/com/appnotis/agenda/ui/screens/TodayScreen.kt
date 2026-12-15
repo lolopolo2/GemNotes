@@ -67,6 +67,7 @@ import com.appnotis.agenda.ui.components.ProgressRing
 import com.appnotis.agenda.ui.components.Sparkle
 import com.appnotis.agenda.ui.components.geminiGlow
 import com.appnotis.agenda.ui.components.softShadow
+import com.appnotis.agenda.ui.components.pressScale
 import com.appnotis.agenda.ui.theme.Nx
 import java.time.LocalDate
 import java.time.ZoneId
@@ -239,15 +240,17 @@ fun TaskRow(task: Task, isNext: Boolean, onToggle: (Task) -> Unit, onEdit: (Task
     val bg by animateColorAsState(
         if (isNext) Nx.AccentContainer else Nx.Card, label = "bg"
     )
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
         modifier
             .fillMaxWidth()
+            .pressScale(press, 0.97f)
             .geminiGlow(active = isNext, corner = 24.dp, glow = 6.dp, width = 1.dp, speedMs = 6000, alpha = 0.8f)
             .then(if (task.done) Modifier else Modifier.softShadow(shape, 3.dp))
             .clip(shape)
             .background(bg)
             .border(1.dp, if (isNext) Color.Transparent else Nx.RimTop, shape)
-            .combinedClickable(onClick = { onEdit(task) }, onLongClick = toggle)
+            .combinedClickable(interactionSource = press, indication = androidx.compose.material3.ripple(), onClick = { onEdit(task) }, onLongClick = toggle)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

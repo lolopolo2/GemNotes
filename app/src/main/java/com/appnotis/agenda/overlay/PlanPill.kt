@@ -252,7 +252,7 @@ private fun CollapsedPill(phase: PillPhase, title: String, whenText: String?, on
             .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Sparkle(size = 20.dp, spinning = phase == PillPhase.Refining)
+        if (phase == PillPhase.Refining) com.appnotis.agenda.ui.components.AiLoader(size = 26.dp) else Sparkle(size = 20.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f, fill = false)) {
             Text(
@@ -302,7 +302,7 @@ private fun ExpandedCard(
     val cs = MaterialTheme.colorScheme
     Column(Modifier.width(width).padding(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Sparkle(size = 14.dp, spinning = phase == PillPhase.Refining)
+            if (phase == PillPhase.Refining) com.appnotis.agenda.ui.components.AiLoader(size = 20.dp) else Sparkle(size = 14.dp)
             Spacer(Modifier.width(6.dp))
             Text(
                 when (phase) {

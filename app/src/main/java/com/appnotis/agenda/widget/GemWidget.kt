@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceTheme
 import androidx.glance.LocalSize
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.padding
 import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
@@ -50,7 +52,13 @@ class GemWidget : GlanceAppWidget() {
             val expressive = state.settings.widgetStyle == STYLE_EXPRESSIVE
             GlanceTheme {
                 val compact = LocalSize.current.height < 230.dp
-                if (expressive) ExpressiveContent(context, model, compact) else RefinadoContent(context, model, compact)
+                androidx.glance.layout.Box(androidx.glance.GlanceModifier.fillMaxSize(), contentAlignment = androidx.glance.layout.Alignment.TopEnd) {
+                    if (expressive) ExpressiveContent(context, model, compact) else RefinadoContent(context, model, compact)
+                    // Mientras Gemini Nano trabaja, una píldora animada encima (arriba a la derecha).
+                    Signals.aiWork?.let { w ->
+                        androidx.glance.layout.Box(androidx.glance.GlanceModifier.padding(top = 12.dp, end = 12.dp)) { AiBadge(context, w) }
+                    }
+                }
             }
         }
     }

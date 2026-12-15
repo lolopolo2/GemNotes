@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fotograma 2 de la animación de carga de la IA (generado). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="100dp" android:height="100dp" android:viewportWidth="100" android:viewportHeight="100">
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.40" android:pathData="M47.69,4.55a2.31,2.31 0,1 0,4.62,0a2.31,2.31 0,1 0,-4.62,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.38" android:pathData="M47.75,13.64a2.25,2.25 0,1 0,4.50,0a2.25,2.25 0,1 0,-4.50,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.31" android:pathData="M47.92,22.73a2.08,2.08 0,1 0,4.16,0a2.08,2.08 0,1 0,-4.16,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.25" android:pathData="M39.00,31.82a1.91,1.91 0,1 0,3.82,0a1.91,1.91 0,1 0,-3.82,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.33" android:pathData="M47.86,31.82a2.14,2.14 0,1 0,4.28,0a2.14,2.14 0,1 0,-4.28,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.28" android:pathData="M57.09,31.82a2.00,2.00 0,1 0,4.00,0a2.00,2.00 0,1 0,-4.00,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.28" android:pathData="M29.83,40.91a1.99,1.99 0,1 0,3.98,0a1.99,1.99 0,1 0,-3.98,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.32" android:pathData="M38.82,40.91a2.09,2.09 0,1 0,4.18,0a2.09,2.09 0,1 0,-4.18,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.34" android:pathData="M47.84,40.91a2.16,2.16 0,1 0,4.32,0a2.16,2.16 0,1 0,-4.32,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.29" android:pathData="M57.07,40.91a2.02,2.02 0,1 0,4.04,0a2.02,2.02 0,1 0,-4.04,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.29" android:pathData="M66.17,40.91a2.01,2.01 0,1 0,4.02,0a2.01,2.01 0,1 0,-4.02,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.37" android:pathData="M2.31,50.00a2.24,2.24 0,1 0,4.48,0a2.24,2.24 0,1 0,-4.48,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.40" android:pathData="M11.31,50.00a2.33,2.33 0,1 0,4.66,0a2.33,2.33 0,1 0,-4.66,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.33" android:pathData="M20.62,50.00a2.11,2.11 0,1 0,4.22,0a2.11,2.11 0,1 0,-4.22,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.29" android:pathData="M29.81,50.00a2.01,2.01 0,1 0,4.02,0a2.01,2.01 0,1 0,-4.02,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.37" android:pathData="M38.67,50.00a2.24,2.24 0,1 0,4.48,0a2.24,2.24 0,1 0,-4.48,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.84" android:pathData="M46.45,50.00a3.55,3.55 0,1 0,7.10,0a3.55,3.55 0,1 0,-7.10,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.37" android:pathData="M56.85,50.00a2.24,2.24 0,1 0,4.48,0a2.24,2.24 0,1 0,-4.48,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.29" android:pathData="M66.17,50.00a2.01,2.01 0,1 0,4.02,0a2.01,2.01 0,1 0,-4.02,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.33" android:pathData="M75.15,50.00a2.12,2.12 0,1 0,4.24,0a2.12,2.12 0,1 0,-4.24,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.40" android:pathData="M84.04,50.00a2.32,2.32 0,1 0,4.64,0a2.32,2.32 0,1 0,-4.64,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.37" android:pathData="M93.21,50.00a2.24,2.24 0,1 0,4.48,0a2.24,2.24 0,1 0,-4.48,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.29" android:pathData="M29.81,59.09a2.01,2.01 0,1 0,4.02,0a2.01,2.01 0,1 0,-4.02,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.29" android:pathData="M38.89,59.09a2.02,2.02 0,1 0,4.04,0a2.02,2.02 0,1 0,-4.04,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.34" android:pathData="M47.83,59.09a2.17,2.17 0,1 0,4.34,0a2.17,2.17 0,1 0,-4.34,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.32" android:pathData="M56.99,59.09a2.10,2.10 0,1 0,4.20,0a2.10,2.10 0,1 0,-4.20,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.28" android:pathData="M66.19,59.09a1.99,1.99 0,1 0,3.98,0a1.99,1.99 0,1 0,-3.98,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.28" android:pathData="M38.91,68.18a2.00,2.00 0,1 0,4.00,0a2.00,2.00 0,1 0,-4.00,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.33" android:pathData="M47.86,68.18a2.14,2.14 0,1 0,4.28,0a2.14,2.14 0,1 0,-4.28,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.25" android:pathData="M57.18,68.18a1.91,1.91 0,1 0,3.82,0a1.91,1.91 0,1 0,-3.82,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.31" android:pathData="M47.92,77.27a2.08,2.08 0,1 0,4.16,0a2.08,2.08 0,1 0,-4.16,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.38" android:pathData="M47.75,86.36a2.25,2.25 0,1 0,4.50,0a2.25,2.25 0,1 0,-4.50,0z"/>
+    <path android:fillColor="@color/ai_dot" android:fillAlpha="0.40" android:pathData="M47.69,95.45a2.31,2.31 0,1 0,4.62,0a2.31,2.31 0,1 0,-4.62,0z"/>
+</vector>

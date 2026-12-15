@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Puntos de la animación de carga del widget: acento del sistema. -->
+    <color name="ai_dot">@android:color/system_accent1_600</color>
+</resources>

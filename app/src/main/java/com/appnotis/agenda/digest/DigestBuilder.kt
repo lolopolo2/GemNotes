@@ -122,7 +122,7 @@ object DigestBuilder {
             Notificaciones:
             $lines
         """.trimIndent()
-        val out = NanoEngine.generate(prompt, maxTokens = 260)
+        val out = NanoEngine.generate(prompt, maxTokens = 260, what = "Resumiendo tu noche…")
         Log.d(TAG, "Nano: ${out.length} car.")
         return parse(out, base) ?: base
     }

@@ -75,7 +75,7 @@ fun SettingsScreen(
         item {
             GlassCard(Modifier.fillMaxWidth(), highlighted = nanoStatus == NanoEngine.Status.AVAILABLE, tint = Nx.Violet) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Sparkle(size = 22.dp, spinning = nanoStatus == NanoEngine.Status.DOWNLOADING || nanoStatus == NanoEngine.Status.CHECKING)
+                    if (nanoStatus == NanoEngine.Status.DOWNLOADING || nanoStatus == NanoEngine.Status.CHECKING) com.appnotis.agenda.ui.components.AiLoader(size = 28.dp, state = com.appnotis.agenda.ui.components.AiState.SEARCHING) else Sparkle(size = 22.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Gemini Nano", style = MaterialTheme.typography.titleMedium, color = Nx.Text)

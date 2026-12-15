@@ -177,8 +177,8 @@ private fun Reading(d: Digest, thinking: Boolean, nano: Boolean) {
     val notes = d.notes.sortedByDescending { it.at }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Sparkle(size = 22.dp, spinning = true, colors = listOf(cs.primary, cs.tertiary))
-            Spacer(Modifier.width(10.dp))
+            com.appnotis.agenda.ui.components.AiLoader(size = 36.dp, state = if (thinking) com.appnotis.agenda.ui.components.AiState.THINKING else com.appnotis.agenda.ui.components.AiState.READING)
+            Spacer(Modifier.width(12.dp))
             AnimatedContent(thinking, transitionSpec = { fadeIn(tween(300)).togetherWith(fadeOut(tween(200))) }, label = "msg") { t ->
                 ShimmerText(
                     if (t) (if (nano) "Gemini Nano está resumiendo…" else "Buscando lo importante…") else "Leyendo ${d.total} ${if (d.total == 1) "aviso" else "avisos"}…",
