@@ -96,6 +96,8 @@ open class GemWidget : GlanceAppWidget() {
 /** Solo depuración: fuerza un diseño (brief | square | full) sin tener que redimensionar el widget. */
 object WidgetLayoutOverride {
     @Volatile var value: String? = null
+    /** Solo depuración: en la línea 4×1, enseña fija la tarjeta n (para revisarlas una a una). */
+    @Volatile var briefPage: Int? = null
 }
 
 class GemWidgetReceiver : GlanceAppWidgetReceiver() {

@@ -18,7 +18,7 @@ import java.time.format.DateTimeFormatter
 /*
  * Widget 4×1 transparente (sustituye a la línea "De un vistazo" / Now Brief): sin fondo, texto
  * blanco con sombra suave sobre el fondo de pantalla. Si hay varias cosas que contar, las tarjetas
- * pasan solas cada 6 s subiendo (ViewFlipper): la animación la hace el launcher, no la app.
+ * pasan solas cada 15 s con un fundido (ViewFlipper): la animación la hace el launcher, no la app.
  * Glance no sabe dibujar esto, así que son RemoteViews normales dentro de AndroidRemoteViews.
  */
 
@@ -44,7 +44,7 @@ fun briefPages(m: WidgetModel, ai: String?): List<BriefPage> {
         }
         WidgetModel.Mode.MENTION -> m.mention?.let { x ->
             out += BriefPage(listOfNotNull(x.app, x.from).joinToString(" · "), x.text)
-            x.plan?.let { out += BriefPage("Plan detectado", it) }
+            x.plan?.let { out += BriefPage("Plan detectado · tócalo para guardarlo", it.replaceFirstChar { c -> c.uppercase() }) }
         }
         WidgetModel.Mode.MORNING -> {
             val d = m.digest
@@ -66,7 +66,10 @@ fun briefPages(m: WidgetModel, ai: String?): List<BriefPage> {
                     else -> "Lo siguiente"
                 }
                 out += BriefPage(listOfNotNull("$date · $tag", f.relative?.takeIf { !f.overdue }).joinToString(" · "), line(f))
-                m.next.filter { it.isToday }.take(2).forEach { out += BriefPage("Después", line(it)) }
+                // La nota de la tarea ("Cierra a las 20:00…") o dónde es.
+                (m.context ?: f.location)?.let { out += BriefPage("Recuerda · ${f.title}", it) }
+                m.next.filter { it.isToday }.take(1).forEach { out += BriefPage("Después", line(it)) }
+                if (m.total > 1) out += BriefPage("Tu día", "${m.done} de ${m.total} hechas" + if (m.total > m.done) " · quedan ${m.total - m.done}" else "")
             } else {
                 out += BriefPage(
                     "$date · ${if (m.allDoneToday) "${m.done} de ${m.total} hechas" else "Día libre"}",
@@ -86,13 +89,18 @@ fun briefPages(m: WidgetModel, ai: String?): List<BriefPage> {
 private fun page(ctx: Context, p: BriefPage) = RemoteViews(ctx.packageName, R.layout.widget_brief_page).apply {
     setTextViewText(R.id.brief_label, p.label)
     setTextViewText(R.id.brief_text, p.text)
+    // Un mensaje largo cabe en dos líneas con letra algo menor; lo corto va en grande.
+    val long = p.text.length > 30
+    setTextViewTextSize(R.id.brief_text, android.util.TypedValue.COMPLEX_UNIT_SP, if (long) 17f else 22f)
+    setInt(R.id.brief_text, "setMaxLines", if (long) 2 else 1)
     setViewVisibility(R.id.brief_icon, if (p.loading) View.GONE else View.VISIBLE)
     setViewVisibility(R.id.brief_loader, if (p.loading) View.VISIBLE else View.GONE)
 }
 
 @Composable
 fun BriefContent(ctx: Context, m: WidgetModel, ai: String?) {
-    val pages = briefPages(m, ai)
+    val all = briefPages(m, ai)
+    val pages = WidgetLayoutOverride.briefPage?.let { listOf(all[it.coerceIn(0, all.lastIndex)]) } ?: all
     val root = RemoteViews(ctx.packageName, if (pages.size > 1) R.layout.widget_brief else R.layout.widget_brief_static)
     root.removeAllViews(R.id.brief_flipper)
     pages.forEach { root.addView(R.id.brief_flipper, page(ctx, it)) }

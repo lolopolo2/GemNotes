@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Salida de cada tarjeta del widget 4×1: sigue subiendo y se desvanece. -->
-<set xmlns:android="http://schemas.android.com/apk/res/android"
-    android:interpolator="@android:interpolator/accelerate_cubic" android:duration="360">
-    <translate android:fromYDelta="0" android:toYDelta="-35%" />
-    <alpha android:fromAlpha="1" android:toAlpha="0" />
-</set>
+<!-- Salida de cada tarjeta del 4×1: se desvanece en el sitio. -->
+<alpha xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/accelerate_quad"
+    android:fromAlpha="1" android:toAlpha="0"
+    android:duration="420" />
