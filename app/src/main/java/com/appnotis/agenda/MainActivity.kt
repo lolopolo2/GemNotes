@@ -408,7 +408,12 @@ private fun GlassNavBar(selected: String, badge: Int, items: List<NavItem>, onSe
                     onDragEnd = {
                         // Un lanzamiento rápido pasa a la siguiente aunque no hayas llegado a la mitad.
                         val v = tracker.calculateVelocity().x / slotPx()
-                        val target = kotlin.math.round(thumb.value + v * 0.12f).toInt().coerceIn(0, n - 1)
+                        val pos = thumb.value
+                        val target = when {
+                            v < -2.5f -> kotlin.math.floor(pos + 0.02f)
+                            v > 2.5f -> kotlin.math.ceil(pos - 0.02f)
+                            else -> kotlin.math.round(pos)
+                        }.toInt().coerceIn(0, n - 1)
                         dragging = false
                         dragVel = 0f
                         follow(target.toFloat())
