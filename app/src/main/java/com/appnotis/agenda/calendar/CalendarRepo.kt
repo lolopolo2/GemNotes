@@ -81,8 +81,13 @@ object CalendarRepo {
         }
     }
 
+    /** Ya se ha leído al menos una vez desde que arrancó la app. */
+    @Volatile var loaded = false
+        private set
+
     fun refresh(ctx: Context) {
         val list = debugEvents ?: if (enabled(ctx)) load(ctx) else emptyList()
+        loaded = true
         if (list != _events.value) {
             _events.value = list
             Signals.refresh(ctx)

@@ -48,6 +48,9 @@ object WidgetUpdater {
 
     suspend fun refresh(ctx: Context) {
         if (!hasWidgets(ctx)) return
+        // Recién arrancada la app, el calendario aún no se ha leído: se lee antes de pintar para no
+        // enseñar un día sin sus eventos.
+        if (!com.appnotis.agenda.calendar.CalendarRepo.loaded) com.appnotis.agenda.calendar.CalendarRepo.refresh(ctx)
         // Lo que depende de la hora (esquina del destello, "en 25 min") se recalcula en cada refresco.
         Signals.version.value++
         runCatching { GemWidget().updateAll(ctx) }.onFailure { Log.w(TAG, "No pude actualizar el widget", it) }

@@ -92,7 +92,15 @@ fun briefPages(m: WidgetModel, ai: String?): List<BriefPage> {
                     "$date · ${if (m.allDoneToday) "${m.done} de ${m.total} hechas" else "Día libre"}",
                     if (m.allDoneToday) "Todo listo por hoy" else "Nada para hoy",
                 )
-                m.tomorrow.firstOrNull()?.let { out += BriefPage(if (it.time != null) "Mañana" else "Sin fecha", line(it)) }
+                // Lo de mañana (hasta dos cosas): así también sale lo del calendario aunque haya una tarea antes.
+                m.tomorrow.take(2).forEach {
+                    val label = when {
+                        it.isEvent -> "Mañana · calendario"
+                        it.time != null -> "Mañana"
+                        else -> "Sin fecha"
+                    }
+                    out += BriefPage(label, line(it), icon = if (it.isEvent) R.drawable.ic_w_event else null)
+                }
             }
             if (m.pendingPlans > 0) out += BriefPage(
                 "Planes", if (m.pendingPlans == 1) "1 plan por revisar" else "${m.pendingPlans} planes por revisar",

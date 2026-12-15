@@ -43,6 +43,10 @@ open class GemWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        // Si la app acaba de arrancar, lee el calendario antes del primer dibujo.
+        if (!com.appnotis.agenda.calendar.CalendarRepo.loaded) {
+            withContext(Dispatchers.IO) { com.appnotis.agenda.calendar.CalendarRepo.refresh(context) }
+        }
         provideContent {
             // Se lee dentro de la composición: mientras la sesión de Glance sigue viva, cualquier
             // cambio del Store redibuja el widget al momento.
