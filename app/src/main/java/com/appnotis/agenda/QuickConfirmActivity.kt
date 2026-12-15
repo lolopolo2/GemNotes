@@ -201,12 +201,6 @@ private fun QuickCard(id: String, close: () -> Unit) {
                     Spacer(Modifier.height(10.dp))
                     val from = if (s.origin == Origin.SCREENSHOT) "Captura" else listOfNotNull(s.sender, s.sourceApp).joinToString(" · ")
                     Text("$from: “${s.originalText.take(160)}”", style = MaterialTheme.typography.bodySmall, color = Nx.TextFaint, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Lock, null, tint = Nx.TextFaint, modifier = Modifier.size(12.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Analizado en tu móvil. El mensaje no sale.", style = MaterialTheme.typography.labelSmall, color = Nx.TextFaint)
-                    }
                     if (phase !is Phase.Created) {
                         Spacer(Modifier.height(14.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

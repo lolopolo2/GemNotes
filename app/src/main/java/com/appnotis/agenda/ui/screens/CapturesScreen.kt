@@ -107,7 +107,6 @@ fun CapturesScreen(
         item(span = { GridItemSpan(2) }) {
             Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Capturas", style = MaterialTheme.typography.displaySmall, color = Nx.Text)
-                Text("Haz una captura y Nano la lee, la resume y te propone recordatorios. Búscalas por lo que contienen.", style = MaterialTheme.typography.bodyMedium, color = Nx.TextDim)
                 OutlinedTextField(
                     value = query, onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(50),
@@ -183,7 +182,7 @@ fun CaptureSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Sparkle(size = 14.dp)
                 Spacer(Modifier.width(6.dp))
-                Text(if (c.byNano) "Analizada por Gemini Nano" else "Analizada con OCR local", style = MaterialTheme.typography.labelMedium, color = Nx.SoftBlue)
+                Text(if (c.byNano) "Analizada por Gemini Nano" else "Analizada con OCR", style = MaterialTheme.typography.labelMedium, color = Nx.SoftBlue)
                 Spacer(Modifier.weight(1f))
                 c.category?.let { Pill { Text(it, style = MaterialTheme.typography.labelSmall, color = Nx.Text) } }
             }

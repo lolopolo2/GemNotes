@@ -58,16 +58,12 @@ fun SuggestionsScreen(
         item {
             Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
                 Text("Planes detectados", style = MaterialTheme.typography.displaySmall, color = Nx.Text)
-                Text(
-                    "Nano lee tus mensajes en el móvil y te propone recordatorios. Tú decides.",
-                    style = MaterialTheme.typography.bodyMedium, color = Nx.TextDim,
-                )
             }
         }
         if (!listening) item {
             GlassCard(Modifier.fillMaxWidth(), tint = Nx.Amber) {
                 Text("El detector está apagado", style = MaterialTheme.typography.titleSmall, color = Nx.Text)
-                Text("Dale acceso a las notificaciones para que pueda leer tus mensajes (en local).", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
+                Text("Dale acceso a las notificaciones para detectar planes en tus mensajes.", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
                 TextButton(onClick = onOpenSettings) { Text("Activar en Ajustes") }
             }
         }
@@ -130,12 +126,6 @@ fun SuggestionCard(s: Suggestion, onAccept: (String, TaskDraft?) -> Unit, onDism
             "$from: “${s.originalText.take(180)}”",
             style = MaterialTheme.typography.bodySmall, color = Nx.TextFaint, maxLines = 3, overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Lock, null, tint = Nx.TextFaint, modifier = Modifier.size(12.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("Analizado en tu móvil. El mensaje no sale.", style = MaterialTheme.typography.labelSmall, color = Nx.TextFaint)
-        }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             GradientButton("Crear alarma") { onAccept(s.id, if (editing) draft else null) }

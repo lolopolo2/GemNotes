@@ -156,8 +156,8 @@ fun ComposerOverlay(
                         Text(
                             when {
                                 state is ComposerState.Understood && state.byNano -> "Tarea entendida · Gemini Nano"
-                                state is ComposerState.Understood -> "Entendido con reglas locales"
-                                else -> "Gemini Nano · en el móvil"
+                                state is ComposerState.Understood -> "Entendido con reglas"
+                                else -> "Gemini Nano"
                             },
                             style = MaterialTheme.typography.labelMedium, color = Nx.Text,
                         )
@@ -172,10 +172,6 @@ fun ComposerOverlay(
                     when (st) {
                         is ComposerState.Idle, is ComposerState.Saved -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Dime qué tienes que hacer", style = MaterialTheme.typography.headlineMedium, color = Nx.Text)
-                            Text(
-                                "Escribe sin pensar en el formato: Nano separa las tareas, entiende la hora y programa la alarma. Nada sale del teléfono.",
-                                style = MaterialTheme.typography.bodyMedium, color = Nx.TextDim,
-                            )
                             Spacer(Modifier.height(6.dp))
                             listOf(
                                 "Recuérdame ponerme a estudiar a partir de las 2",
@@ -217,11 +213,6 @@ fun ComposerOverlay(
                                 }
                             }
                             st.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Nx.Amber) }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.Lock, null, tint = Nx.TextFaint, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("La IA propone; tú decides. Todo en local.", style = MaterialTheme.typography.bodySmall, color = Nx.TextFaint)
-                            }
                             if (st.drafts.isNotEmpty()) Row {
                                 TextButton(onClick = { onUnderstand(st.text, st.origin) }) { Text("Volver a entender") }
                                 Spacer(Modifier.weight(1f))
@@ -234,7 +225,7 @@ fun ComposerOverlay(
 
             if (nanoStatus == NanoEngine.Status.UNAVAILABLE || nanoStatus == NanoEngine.Status.DOWNLOADABLE) {
                 Text(
-                    if (nanoStatus == NanoEngine.Status.DOWNLOADABLE) "El modelo de Gemini Nano aún no está descargado (Ajustes)." else "Gemini Nano no disponible: se usarán reglas locales.",
+                    if (nanoStatus == NanoEngine.Status.DOWNLOADABLE) "El modelo de Gemini Nano aún no está descargado (Ajustes)." else "Gemini Nano no disponible: se usarán reglas.",
                     style = MaterialTheme.typography.bodySmall, color = Nx.Amber, modifier = Modifier.padding(bottom = 6.dp),
                 )
             }

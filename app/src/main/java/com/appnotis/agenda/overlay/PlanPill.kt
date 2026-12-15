@@ -331,12 +331,6 @@ private fun ExpandedCard(
                 style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Lock, null, tint = cs.outline, modifier = Modifier.size(12.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("Analizado en tu móvil. El mensaje no sale.", style = MaterialTheme.typography.labelSmall, color = cs.outline)
-        }
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), modifier = Modifier.align(Alignment.End)) {
             OutlinedButton(onClick = onIgnore) { Text("Ignorar") }

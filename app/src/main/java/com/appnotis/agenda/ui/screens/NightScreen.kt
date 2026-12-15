@@ -113,8 +113,8 @@ fun NightScreen(onClose: () -> Unit) {
             Signals.refresh(ctx)
         }.onFailure {
             engine = when ((it as? NanoEngine.NanoException)?.failure) {
-                NanoEngine.Failure.Unavailable -> "Resumen hecho con reglas: Gemini Nano no está disponible en este móvil"
-                else -> "Resumen hecho con reglas: Gemini Nano no ha podido esta vez"
+                NanoEngine.Failure.Unavailable -> "Resumen con reglas · Gemini Nano no disponible"
+                else -> "Resumen con reglas"
             }
         }
         phase = Phase.Reveal
@@ -275,8 +275,8 @@ private fun Summary(d: Digest, engine: String?, onClose: () -> Unit) {
                 Spacer(Modifier.width(6.dp))
             }
             Text(
-                if (d.byNano) "Resumido por Gemini Nano en tu móvil. No sale nada de aquí."
-                else engine ?: "Resumen hecho con reglas en tu móvil",
+                if (d.byNano) "Resumido por Gemini Nano"
+                else engine ?: "Resumen con reglas",
                 style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
             )
         }
@@ -384,8 +384,7 @@ private fun Empty() {
         Text("Aún no hay resumen", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = cs.onSurface)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Cuando dejes el móvil 5 horas o más (por ejemplo, por la noche), al desbloquearlo verás aquí " +
-                "y en el widget un resumen de lo que llegó.",
+            "Tras 5 horas sin usar el móvil, aquí verás lo que llegó.",
             style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant,
         )
     }

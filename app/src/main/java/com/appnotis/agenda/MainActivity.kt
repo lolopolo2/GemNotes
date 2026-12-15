@@ -173,7 +173,7 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
             } else if (i.type?.startsWith("image/") == true) {
                 i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let { uri ->
                     tab = MainActivity.TAB_CAPTURES
-                    vm.toast("Analizando la imagen en tu móvil…")
+                    vm.toast("Analizando la imagen…")
                     vm.analyzeSharedImage(uri) { c -> if (c != null) openCapture = c else vm.toast("No he podido abrir la imagen") }
                 }
             }
