@@ -66,7 +66,7 @@ fun RefinadoContent(ctx: Context, m: WidgetModel, compact: Boolean) {
             when (m.mode) {
                 WidgetModel.Mode.CODE -> RCode(m, compact)
                 WidgetModel.Mode.MENTION -> RMention(ctx, m, compact)
-                WidgetModel.Mode.MORNING -> RMorning(m, compact)
+                WidgetModel.Mode.MORNING -> if (m.digest != null) RDigest(ctx, m, m.digest, compact) else RMorning(m, compact)
                 WidgetModel.Mode.NEXT -> if (m.focus != null) RNext(m, compact) else RClosed(ctx, m, compact)
                 WidgetModel.Mode.CLOSED -> RClosed(ctx, m, compact)
             }
@@ -313,5 +313,67 @@ private fun androidx.glance.layout.ColumnScope.RClosed(ctx: Context, m: WidgetMo
             Spacer(GlanceModifier.defaultWeight())
             RPrimary("Apuntar algo", openApp(ctx, MainActivity.TAB_TODAY))
         }
+    }
+}
+
+/**
+ * Resumen de la noche: titular grande y puntos con más o menos peso según lo importantes que sean.
+ * Al tocarlo se abre la pantalla "Tu noche" de la app, donde Gemini Nano lo rehace con animación.
+ */
+@Composable
+private fun androidx.glance.layout.ColumnScope.RDigest(ctx: Context, m: WidgetModel, d: com.appnotis.agenda.digest.Digest, compact: Boolean) {
+    val c = GlanceTheme.colors
+    val night = openApp(ctx, MainActivity.TAB_NIGHT)
+    Column(GlanceModifier.fillMaxWidth().clickable(night)) {
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(GlanceModifier.size(8.dp).background(c.primary).cornerRadius(4.dp)) {}
+            Spacer(GlanceModifier.width(8.dp))
+            Text("Mientras dormías", maxLines = 1, style = TextStyle(color = c.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold))
+            Text(
+                "  ·  " + listOfNotNull(m.slept, if (d.total > 0) "${d.total} avisos" else null).joinToString(" · "), maxLines = 1,
+                style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp), modifier = GlanceModifier.defaultWeight(),
+            )
+            if (d.byNano) Image(ImageProvider(R.drawable.ic_sparkle), "Gemini Nano", GlanceModifier.size(14.dp), colorFilter = ColorFilter.tint(c.primary))
+        }
+        Spacer(GlanceModifier.height(if (compact) 6.dp else 10.dp))
+        RTitle(d.headline, if (compact) 19.sp else 23.sp, 2)
+        Spacer(GlanceModifier.height(if (compact) 4.dp else 8.dp))
+        Column(GlanceModifier.fillMaxWidth()) {
+            d.points.take(if (compact) 1 else 3).forEach { p -> RPoint(p) }
+        }
+    }
+    RDivider()
+    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val first = m.firstLabel()
+        Text(
+            if (first != null) "Primero: $first" else d.footer.substringAfter(" · ", d.footer), maxLines = 1,
+            style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp), modifier = GlanceModifier.defaultWeight(),
+        )
+        Spacer(GlanceModifier.width(8.dp))
+        RSecondary("Vale", actionRunCallback<DismissMorningAction>())
+    }
+}
+
+/** Un punto del resumen: la letra de la app y el texto, más grande cuanto más importa. */
+@Composable
+private fun RPoint(p: com.appnotis.agenda.digest.DigestPoint) {
+    val c = GlanceTheme.colors
+    val strong = p.weight >= 3
+    Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            GlanceModifier.size(22.dp).background(if (strong) c.primary else c.secondaryContainer).cornerRadius(11.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(p.initial, style = TextStyle(color = if (strong) c.onPrimary else c.onSecondaryContainer, fontSize = 11.sp, fontWeight = FontWeight.Bold))
+        }
+        Spacer(GlanceModifier.width(10.dp))
+        Text(
+            p.text, maxLines = 1,
+            style = when (p.weight) {
+                3 -> TextStyle(color = c.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                2 -> TextStyle(color = c.onSurface, fontSize = 14.sp)
+                else -> TextStyle(color = c.onSurfaceVariant, fontSize = 12.sp)
+            },
+        )
     }
 }

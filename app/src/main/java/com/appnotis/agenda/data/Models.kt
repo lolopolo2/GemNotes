@@ -100,6 +100,8 @@ data class Settings(
     val widgetStyle: String = "refinado",
     /** Enseñar en el widget los códigos de verificación que lleguen (solo en memoria, caducan solos). */
     val codesInWidget: Boolean = true,
+    /** Guardar (en local) lo que llega con el móvil sin usar y resumirlo al despertar. */
+    val nightDigest: Boolean = true,
 ) {
     companion object {
         /** Por ahora solo WhatsApp activado; el resto se puede activar en Ajustes. */

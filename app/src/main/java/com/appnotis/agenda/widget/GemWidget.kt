@@ -143,7 +143,7 @@ object WidgetPreview {
 
     fun model(ctx: Context, state: com.appnotis.agenda.data.AppState): WidgetModel {
         val now = System.currentTimeMillis()
-        val real = WidgetModel.from(state, now, Signals.code(now), Signals.morning(ctx, now))
+        val real = WidgetModel.from(state, now, Signals.code(now), Signals.morning(ctx, now), com.appnotis.agenda.digest.NightDigest.current(ctx))
         return when (forced) {
             null -> real
             WidgetModel.Mode.MENTION -> real.copy(
@@ -156,6 +156,18 @@ object WidgetPreview {
             )
             WidgetModel.Mode.MORNING -> real.copy(
                 mode = WidgetModel.Mode.MORNING,
+                slept = real.slept ?: "7 h",
+                digest = real.digest ?: com.appnotis.agenda.digest.Digest(
+                    since = now - 7 * 3_600_000, until = now,
+                    headline = "Marta te escribió 4 veces",
+                    points = listOf(
+                        com.appnotis.agenda.digest.DigestPoint("WhatsApp", "¿Sigue en pie la cena de las 21:00? Reservo yo", 3),
+                        com.appnotis.agenda.digest.DigestPoint("Correos", "Tu paquete ya está en la oficina de la plaza", 2),
+                        com.appnotis.agenda.digest.DigestPoint("Gmail", "La reunión del jueves pasa a las 10:30", 2),
+                        com.appnotis.agenda.digest.DigestPoint("Amazon", "Ofertas de invierno", 1),
+                    ),
+                    footer = "23 avisos de 6 apps · WhatsApp 12, Gmail 5, Correos 2", total = 23,
+                ),
                 morning = real.morning.ifEmpty {
                     listOf(
                         WidgetModel.Line("W", "Marta confirmó la cena de las 21:00"),

@@ -116,6 +116,8 @@ class MainActivity : ComponentActivity() {
         const val TAB_SUGGESTIONS = "suggestions"
         const val TAB_CAPTURES = "captures"
         const val TAB_SETTINGS = "settings"
+        /** No es una pestaña: abre encima la pantalla "Tu noche" (resumen al despertar). */
+        const val TAB_NIGHT = "night"
     }
 }
 
@@ -144,6 +146,7 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
     var composerSeed by remember { mutableStateOf("" to Origin.MANUAL) }
     var editing by remember { mutableStateOf<Task?>(null) }
     var openCapture by remember { mutableStateOf<Capture?>(null) }
+    var night by remember { mutableStateOf(false) }
     var perms by remember { mutableStateOf(Permissions.snapshot(ctx)) }
 
     LifecycleResumeEffect(Unit) {
@@ -161,7 +164,7 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
     // Intents entrantes: pestaña desde una notificación o contenido compartido.
     LaunchedEffect(incoming) {
         val i = incoming ?: return@LaunchedEffect
-        i.getStringExtra(MainActivity.EXTRA_TAB)?.let { tab = it }
+        i.getStringExtra(MainActivity.EXTRA_TAB)?.let { if (it == MainActivity.TAB_NIGHT) night = true else tab = it }
         if (i.action == Intent.ACTION_SEND) {
             if (i.type?.startsWith("text/") == true) {
                 i.getStringExtra(Intent.EXTRA_TEXT)?.let { txt ->
@@ -305,6 +308,15 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
                 onSave = { vm.saveDrafts() },
                 onClose = { composerOpen = false; if (composer !is ComposerState.Saved) vm.resetComposer() },
             )
+        }
+
+        // Resumen de la noche: se abre desde el widget, encima de todo.
+        AnimatedVisibility(
+            night,
+            enter = fadeIn(tween(320)) + androidx.compose.animation.scaleIn(tween(420), initialScale = 0.94f),
+            exit = fadeOut(tween(220)) + androidx.compose.animation.scaleOut(tween(260), targetScale = 0.97f),
+        ) {
+            com.appnotis.agenda.ui.screens.NightScreen(onClose = { night = false })
         }
     }
 

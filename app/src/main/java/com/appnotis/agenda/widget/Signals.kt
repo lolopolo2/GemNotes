@@ -22,8 +22,9 @@ object Signals {
     )
 
     private const val PREFS = "widget_signals"
-    private const val SLEEP_MS = 6 * 3_600_000L
-    private const val MORNING_MS = 2 * 3_600_000L
+    /** Tiempo sin usar el móvil a partir del cual el primer desbloqueo cuenta como "al despertar". */
+    const val SLEEP_MS = 5 * 3_600_000L
+    private const val MORNING_MS = 3 * 3_600_000L
 
     @Volatile private var code: Code? = null
 
@@ -46,7 +47,10 @@ object Signals {
     // ---- Al despertar ----
 
     /** Ventana "al despertar": desde cuándo dormías y hasta cuándo se enseña. */
-    data class Morning(val since: Long, val until: Long)
+    data class Morning(val since: Long, val until: Long) {
+        /** Cuándo desbloqueaste (lo de antes ya va en el resumen). */
+        val woke: Long get() = until - MORNING_MS
+    }
 
     fun morning(ctx: Context, now: Long = System.currentTimeMillis()): Morning? {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -60,23 +64,46 @@ object Signals {
             .putLong("lastOff", System.currentTimeMillis()).apply()
     }
 
+    /** Desde cuándo está la pantalla apagada (null si está encendida): lo que llegue va al buzón nocturno. */
+    fun asleepSince(ctx: Context): Long? =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("lastOff", 0).takeIf { it > 0 }
+
+    /** Solo depuración: finge que la pantalla se apagó en [at]. */
+    fun debugSetOff(ctx: Context, at: Long) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("lastOff", at).apply()
+    }
+
     fun onUserPresent(ctx: Context) {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val off = p.getLong("lastOff", 0)
         p.edit().putLong("lastOff", 0).apply()
         if (off > 0 && now - off >= SLEEP_MS) startMorning(ctx, off)
+        else {
+            // Una pausa corta: lo guardado no era de la noche y se tira.
+            val app = ctx.applicationContext
+            AppNotisApp.scope.launch { com.appnotis.agenda.digest.NightDigest.clearInbox(app) }
+        }
     }
 
     fun startMorning(ctx: Context, since: Long) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        val app = ctx.applicationContext
+        val now = System.currentTimeMillis()
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putLong("morningSince", since)
-            .putLong("morningUntil", System.currentTimeMillis() + MORNING_MS)
+            .putLong("morningUntil", now + MORNING_MS)
             .apply()
-        refresh(ctx)
+        // Resumen rápido con reglas al momento; Gemini Nano lo rehace en cuanto abres la app.
+        AppNotisApp.scope.launch {
+            val notes = com.appnotis.agenda.digest.NightDigest.inbox(app, since)
+            com.appnotis.agenda.digest.NightDigest.save(app, com.appnotis.agenda.digest.DigestBuilder.heuristic(since, now, notes))
+            com.appnotis.agenda.digest.NightDigest.clearInbox(app)
+            refresh(app)
+        }
     }
 
     fun dismissMorning(ctx: Context) {
+        com.appnotis.agenda.digest.NightDigest.save(ctx.applicationContext, null)
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("morningUntil", 0).apply()
         refresh(ctx)
     }
@@ -85,7 +112,7 @@ object Signals {
     fun nextExpiry(ctx: Context, now: Long = System.currentTimeMillis()): Long? =
         listOfNotNull(code(now)?.expiresAt, morning(ctx, now)?.until).minOrNull()
 
-    private fun refresh(ctx: Context) {
+    fun refresh(ctx: Context) {
         version.value++
         val app = ctx.applicationContext
         AppNotisApp.scope.launch { WidgetUpdater.refresh(app) }

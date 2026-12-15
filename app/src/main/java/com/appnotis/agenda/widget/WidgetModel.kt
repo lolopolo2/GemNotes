@@ -33,6 +33,10 @@ data class WidgetModel(
     val code: Signals.Code? = null,
     val mention: Mention? = null,
     val morning: List<Line> = emptyList(),
+    /** Resumen de la noche (al despertar). */
+    val digest: com.appnotis.agenda.digest.Digest? = null,
+    /** Cuánto ha estado el móvil sin usarse ("7 h"). */
+    val slept: String? = null,
     /** Lo de mañana (para el día cerrado). */
     val tomorrow: List<Item> = emptyList(),
     /** Línea de contexto bajo la tarea ("Cierra a las 20:00…"): la nota de la tarea o su origen. */
@@ -89,6 +93,7 @@ data class WidgetModel(
             now: Long = System.currentTimeMillis(),
             code: Signals.Code? = null,
             morning: Signals.Morning? = null,
+            digest: com.appnotis.agenda.digest.Digest? = null,
             labelOf: (String?) -> String? = { it },
         ): WidgetModel {
             val zone = ZoneId.systemDefault()
@@ -123,6 +128,8 @@ data class WidgetModel(
             // Mención o plan: lo más reciente que llegó por un mensaje y sigue sin revisar.
             val mention = pendingPlans
                 .filter { it.origin == Origin.NOTIFICATION && now - it.createdAt in 0..MENTION_MS }
+                // Al despertar, lo que llegó de noche ya sale en el resumen: solo cuenta lo nuevo.
+                .filter { morning == null || it.createdAt >= morning.woke }
                 .maxByOrNull { it.createdAt }
                 ?.let { s ->
                     Mention(
@@ -180,6 +187,8 @@ data class WidgetModel(
                 code = code,
                 mention = mention,
                 morning = morningLines,
+                digest = digest?.takeIf { morning != null },
+                slept = morning?.let { m -> "${(((digest?.until ?: now) - m.since) + 1_800_000) / 3_600_000} h" },
                 tomorrow = tomorrow,
                 context = focusTask?.let { t ->
                     t.note?.takeIf { it.isNotBlank() }

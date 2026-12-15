@@ -53,7 +53,7 @@ fun ExpressiveContent(ctx: Context, m: WidgetModel, compact: Boolean) {
         when (m.mode) {
             WidgetModel.Mode.CODE -> ECode(m, compact)
             WidgetModel.Mode.MENTION -> EMention(ctx, m, compact)
-            WidgetModel.Mode.MORNING -> EMorning(m, compact)
+            WidgetModel.Mode.MORNING -> if (m.digest != null) EDigest(ctx, m, m.digest, compact) else EMorning(m, compact)
             WidgetModel.Mode.NEXT -> if (m.focus != null) ENext(m, compact) else EClosed(ctx, m, compact)
             WidgetModel.Mode.CLOSED -> EClosed(ctx, m, compact)
         }
@@ -340,5 +340,59 @@ private fun androidx.glance.layout.ColumnScope.EClosed(ctx: Context, m: WidgetMo
         } else {
             EPrimary("Apuntar algo", openApp(ctx, MainActivity.TAB_TODAY), GlanceModifier.defaultWeight(), h = if (compact) 40.dp else 46.dp)
         }
+    }
+}
+
+/** Resumen de la noche en Expressive: titular en un contenedor tonal y puntos segmentados por peso. */
+@Composable
+private fun androidx.glance.layout.ColumnScope.EDigest(ctx: Context, m: WidgetModel, d: com.appnotis.agenda.digest.Digest, compact: Boolean) {
+    val c = GlanceTheme.colors
+    val night = openApp(ctx, MainActivity.TAB_NIGHT)
+    EHeader(
+        R.drawable.shape_sun12, if (d.byNano) R.drawable.ic_sparkle else R.drawable.ic_w_sun,
+        "Mientras dormías", listOfNotNull(m.slept, if (d.total > 0) "${d.total} avisos" else null).joinToString(" · "), Tone.Tertiary,
+    )
+    Spacer(GlanceModifier.height(if (compact) 6.dp else 8.dp))
+    Column(
+        GlanceModifier.fillMaxWidth().background(c.tertiaryContainer).cornerRadius(18.dp)
+            .padding(horizontal = 14.dp, vertical = if (compact) 8.dp else 12.dp).clickable(night),
+    ) {
+        Text(
+            d.headline, maxLines = 2,
+            style = TextStyle(color = c.onTertiaryContainer, fontSize = if (compact) 18.sp else 22.sp, fontWeight = FontWeight.Bold),
+        )
+    }
+    // En 4×2 caben dos filas; en 4×3, tres.
+    val pts = d.points.take(if (compact) 1 else if (androidx.glance.LocalSize.current.height < 260.dp) 2 else 3)
+    if (pts.isNotEmpty()) {
+        Spacer(GlanceModifier.height(4.dp))
+        Column(GlanceModifier.fillMaxWidth().clickable(night)) { pts.forEachIndexed { k, p ->
+            val r = if (k == 0 || k == pts.lastIndex) 14.dp else 6.dp
+            if (k > 0) Spacer(GlanceModifier.height(2.dp))
+            Row(
+                GlanceModifier.fillMaxWidth().height(if (p.weight >= 3) 36.dp else 32.dp).background(c.surfaceVariant).cornerRadius(r).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    p.app, maxLines = 1, modifier = GlanceModifier.width(70.dp),
+                    style = TextStyle(color = if (p.weight >= 3) c.primary else c.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                )
+                Text(
+                    p.text, maxLines = 1,
+                    style = when (p.weight) {
+                        3 -> TextStyle(color = c.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        2 -> TextStyle(color = c.onSurface, fontSize = 14.sp)
+                        else -> TextStyle(color = c.onSurfaceVariant, fontSize = 12.sp)
+                    },
+                )
+            }
+        }
+        }
+    }
+    Spacer(GlanceModifier.defaultWeight())
+    if (!compact) Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(d.footer, maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 12.sp), modifier = GlanceModifier.defaultWeight())
+        Spacer(GlanceModifier.width(8.dp))
+        ESecondary("Vale", actionRunCallback<DismissMorningAction>(), h = 36.dp)
     }
 }

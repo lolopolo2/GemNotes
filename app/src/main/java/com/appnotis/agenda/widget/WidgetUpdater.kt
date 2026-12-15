@@ -88,6 +88,26 @@ class WidgetDebugReceiver : BroadcastReceiver() {
         AppNotisApp.scope.launch {
             try {
                 // Datos de ejemplo para el emulador (sourceApp "Ejemplo" para poder quitarlos luego).
+                // Resumen nocturno: --el offMinAgo 420 finge que el móvil lleva 7 h sin usarse; --ez wake true lo desbloquea.
+                intent.getLongExtra("offMinAgo", -1).takeIf { it >= 0 }?.let { Signals.debugSetOff(ctx, System.currentTimeMillis() - it * 60_000) }
+                if (intent.getBooleanExtra("seedNight", false)) {
+                    val t0 = System.currentTimeMillis() - 6 * 3_600_000L
+                    fun n(min: Int, app: String, who: String?, text: String, msg: Boolean = false, call: Boolean = false) =
+                        com.appnotis.agenda.digest.NightNote(app, "ejemplo." + app.lowercase(), who, text, t0 + min * 60_000L, msg, call)
+                    listOf(
+                        n(5, "WhatsApp", "Marta", "¿Sigue en pie la cena de mañana a las 21:00?", msg = true),
+                        n(9, "WhatsApp", "Marta", "Si quieres reservo yo en el italiano", msg = true),
+                        n(40, "Amazon", "Ofertas de invierno", "Hasta un 40% en auriculares y altavoces"),
+                        n(75, "Gmail", "Laura (Trabajo)", "La reunión del jueves pasa a las 10:30. Trae el informe, por favor"),
+                        n(130, "WhatsApp", "Pádel jueves", "Carlos: @David ¿llevas tú las bolas?", msg = true),
+                        n(190, "Correos", "Tu envío", "Tu paquete ya está disponible en la oficina de la plaza hasta el lunes"),
+                        n(220, "Teléfono", "Mamá", "Llamada perdida", call = true),
+                        n(260, "BBVA", "Cargo en tarjeta", "Cargo de 54,90 € en NETFLIX.COM"),
+                        n(300, "Spotify", "Novedades", "Tu Daily Mix está listo"),
+                        n(330, "WhatsApp", "Marta", "Vale, reservado a las 21:00 😊", msg = true),
+                    ).forEach { com.appnotis.agenda.digest.NightDigest.add(ctx, it) }
+                }
+                if (intent.getBooleanExtra("wake", false)) Signals.onUserPresent(ctx)
                 if (intent.getBooleanExtra("seed", false)) {
                     val now = System.currentTimeMillis()
                     val zone = java.time.ZoneId.systemDefault()

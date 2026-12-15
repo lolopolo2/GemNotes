@@ -162,6 +162,12 @@ fun SettingsScreen(
                     "Si llega un código (Gmail, SMS, el banco…), el widget lo enseña con un botón para copiarlo. Se queda solo en memoria, caduca en unos minutos y nunca se guarda ni sale del móvil.",
                     color = Nx.TextFaint, style = MaterialTheme.typography.bodySmall,
                 )
+                Spacer(Modifier.height(14.dp))
+                ToggleRow("Resumen al despertar", s.nightDigest) { v -> onSettings { it.copy(nightDigest = v) } }
+                Text(
+                    "Con la pantalla apagada, guarda el texto de los avisos que llegan. Si pasas 5 horas o más sin usar el móvil, al desbloquearlo el widget te resume lo importante (con Gemini Nano al abrir la app). Todo se queda en el móvil y se borra solo en un día y medio.",
+                    color = Nx.TextFaint, style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
         item { Header("Avisos") }
