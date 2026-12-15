@@ -35,8 +35,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.indication
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -209,38 +212,9 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
     val pad = PaddingValues(start = 16.dp, end = 16.dp, top = top + 4.dp, bottom = bottomSpace)
 
     val haze = dev.chrisbanes.haze.rememberHazeState()
-    // Deslizar a izquierda o derecha sobre el contenido cambia de apartado (mismo orden que la barra).
-    val visibleTabs = tabOrder.filter { state.settings.screenshotsEnabled || it != MainActivity.TAB_CAPTURES }
-    val swipeTabs = Modifier.pointerInput(visibleTabs) {
-        val threshold = 56.dp.toPx()
-        awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false)
-            var dx = 0f
-            var dy = 0f
-            var mine = false      // el gesto es nuestro: horizontal y nadie lo ha usado
-            var childTook = false // un hijo (p. ej. una fila con scroll lateral) ya lo usó
-            do {
-                val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
-                val c = ev.changes.firstOrNull() ?: break
-                val d = c.position - c.previousPosition
-                dx += d.x; dy += d.y
-                val horizontal = kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.6f
-                if (!mine && c.isConsumed && kotlin.math.abs(dx) > kotlin.math.abs(dy)) childTook = true
-                if (!mine && !childTook && horizontal && kotlin.math.abs(dx) > viewConfiguration.touchSlop) mine = true
-                // Al quedárnoslo, la tarjeta que había debajo no cuenta el gesto como toque.
-                if (mine) c.consume()
-            } while (ev.changes.any { it.pressed })
-            if (mine && kotlin.math.abs(dx) > threshold) {
-                val i = visibleTabs.indexOf(tab)
-                if (dx < 0 && i in 0 until visibleTabs.lastIndex) tab = visibleTabs[i + 1]
-                if (dx > 0 && i > 0) tab = visibleTabs[i - 1]
-            }
-        }
-    }
     AuroraBackground(Modifier.fillMaxSize(), haze = haze) {
         AnimatedContent(
             tab,
-            modifier = swipeTabs,
             transitionSpec = {
                 val dir = if (tabOrder.indexOf(targetState) > tabOrder.indexOf(initialState)) 1 else -1
                 (fadeIn(tween(240, delayMillis = 60)) + androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 500f)) { dir * it / 6 })
@@ -381,32 +355,41 @@ private val tabOrder = listOf(MainActivity.TAB_TODAY, MainActivity.TAB_SUGGESTIO
 @Composable
 private fun GlassNavBar(selected: String, badge: Int, items: List<NavItem>, onSelect: (String) -> Unit) {
     // Barra plana (Material 3 Expressive): la pestaña activa se abre en una píldora con su nombre.
+    // Las píldoras se reparten con el mismo hueco entre ellas y 6 dp hasta los bordes; cada pestaña
+    // responde hasta la mitad del hueco (sin zonas muertas) y se puede deslizar el dedo por la barra.
     val cs = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().softShadow(RoundedCornerShape(32.dp)).clip(RoundedCornerShape(32.dp)).background(Nx.Card),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        items.forEach { item ->
-            val sel = item.key == selected
-            val pill by androidx.compose.animation.animateColorAsState(if (sel) cs.secondaryContainer else Color.Transparent, androidx.compose.animation.core.spring(stiffness = 600f), label = "nav")
-            val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-            // La activa ocupa más sitio para su nombre; las demás se reparten el resto a partes iguales.
-            val w by androidx.compose.animation.core.animateFloatAsState(if (sel) 2f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f), label = "w")
-            // Toda la franja de la pestaña (de borde a borde y de arriba abajo) responde al toque;
-            // la onda y el hundido se quedan dentro de la píldora.
-            Box(
-                Modifier
-                    .weight(w)
-                    .clickable(src, indication = null, role = androidx.compose.ui.semantics.Role.Tab) { onSelect(item.key) }
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val currentSelected by androidx.compose.runtime.rememberUpdatedState(selected)
+    val currentOnSelect by androidx.compose.runtime.rememberUpdatedState(onSelect)
+    val rights = remember { IntArray(8) } // borde derecho de cada pestaña, en px
+    fun pick(x: Float) {
+        val i = items.indices.firstOrNull { x < rights[it] } ?: items.lastIndex
+        val key = items[i].key
+        if (key != currentSelected) {
+            currentOnSelect(key)
+            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+        }
+    }
+    val sources = remember(items.size) { List(items.size) { androidx.compose.foundation.interaction.MutableInteractionSource() } }
+    androidx.compose.ui.layout.Layout(
+        content = {
+            items.forEachIndexed { k, item ->
+                val sel = item.key == selected
+                // Zona táctil de la pestaña (invisible, ocupa todo su tramo de barra).
+                Box(
+                    Modifier
+                        .clickable(sources[k], indication = null, role = androidx.compose.ui.semantics.Role.Tab) { onSelect(item.key) }
+                        .semantics { contentDescription = item.label; this.selected = sel }
+                )
+                // La píldora que se ve: se hunde y hace la onda con el toque de su zona.
+                val pill by androidx.compose.animation.animateColorAsState(if (sel) cs.secondaryContainer else Color.Transparent, androidx.compose.animation.core.spring(stiffness = 600f), label = "nav")
                 Row(
                     Modifier
-                        .pressScale(src, 0.9f)
+                        .clearAndSetSemantics { }
+                        .pressScale(sources[k], 0.9f)
                         .clip(RoundedCornerShape(50))
                         .background(pill)
-                        .indication(src, androidx.compose.material3.ripple())
+                        .indication(sources[k], androidx.compose.material3.ripple())
                         .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f))
                         .padding(horizontal = if (sel) 20.dp else 18.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -414,13 +397,49 @@ private fun GlassNavBar(selected: String, badge: Int, items: List<NavItem>, onSe
                     BadgedBox(badge = {
                         if (item.key == MainActivity.TAB_SUGGESTIONS && badge > 0) Badge(containerColor = cs.primary, contentColor = cs.onPrimary) { Text("$badge") }
                     }) {
-                        Icon(item.icon, if (sel) null else item.label, tint = if (sel) cs.onSecondaryContainer else cs.onSurfaceVariant, modifier = Modifier.size(24.dp))
+                        Icon(item.icon, null, tint = if (sel) cs.onSecondaryContainer else cs.onSurfaceVariant, modifier = Modifier.size(24.dp))
                     }
                     if (sel) {
                         Spacer(Modifier.width(8.dp))
                         Text(item.label, style = MaterialTheme.typography.labelLarge, color = cs.onSecondaryContainer, maxLines = 1, softWrap = false)
                     }
                 }
+            }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .softShadow(RoundedCornerShape(32.dp))
+            .clip(RoundedCornerShape(32.dp))
+            .background(Nx.Card)
+            .pointerInput(items) {
+                detectHorizontalDragGestures(
+                    onDragStart = { pick(it.x) },
+                ) { change, _ -> change.consume(); pick(change.position.x) }
+            },
+    ) { measurables, constraints ->
+        val n = items.size
+        val width = constraints.maxWidth
+        val edge = 6.dp.roundToPx()
+        val vpad = 8.dp.roundToPx()
+        val pills = List(n) { measurables[2 * it + 1].measure(androidx.compose.ui.unit.Constraints()) }
+        val height = (pills.maxOfOrNull { it.height } ?: 0) + 2 * vpad
+        val gap = if (n > 1) ((width - 2 * edge - pills.sumOf { it.width }).coerceAtLeast(0)) / (n - 1) else 0
+        val xs = IntArray(n)
+        var x = edge
+        for (i in 0 until n) { xs[i] = x; x += pills[i].width + gap }
+        // Cada zona táctil llega hasta la mitad del hueco con la siguiente (la última, hasta el borde).
+        val lefts = IntArray(n);
+        for (i in 0 until n) {
+            lefts[i] = if (i == 0) 0 else rights[i - 1]
+            rights[i] = if (i == n - 1) width else xs[i] + pills[i].width + gap / 2
+        }
+        val hits = List(n) { i ->
+            measurables[2 * i].measure(androidx.compose.ui.unit.Constraints.fixed((rights[i] - lefts[i]).coerceAtLeast(0), height))
+        }
+        layout(width, height) {
+            for (i in 0 until n) {
+                hits[i].place(lefts[i], 0)
+                pills[i].place(xs[i], (height - pills[i].height) / 2)
             }
         }
     }

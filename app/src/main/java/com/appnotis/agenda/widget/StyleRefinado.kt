@@ -287,9 +287,9 @@ private fun androidx.glance.layout.ColumnScope.RMention(ctx: Context, m: WidgetM
 private fun androidx.glance.layout.ColumnScope.RMorning(m: WidgetModel, compact: Boolean) {
     val c = GlanceTheme.colors
     RHeader("Buenos días", m.shortDate)
-    Spacer(GlanceModifier.height(10.dp))
+    Spacer(GlanceModifier.height(if (compact) 6.dp else 10.dp))
     RTitle("Mientras dormías", if (compact) 20.sp else 24.sp, 1)
-    Spacer(GlanceModifier.height(6.dp))
+    Spacer(GlanceModifier.height(if (compact) 4.dp else 6.dp))
     Column(GlanceModifier.fillMaxWidth()) { m.morning.take(if (compact) 1 else 3).forEach { l ->
         Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(GlanceModifier.size(22.dp).background(c.secondaryContainer).cornerRadius(11.dp), contentAlignment = Alignment.Center) {
@@ -317,10 +317,23 @@ private fun androidx.glance.layout.ColumnScope.RMorning(m: WidgetModel, compact:
 @Composable
 private fun androidx.glance.layout.ColumnScope.RClosed(ctx: Context, m: WidgetModel, compact: Boolean) {
     val c = GlanceTheme.colors
+    // Con poca altura (widget de 2 filas) todo va más junto y "Mañana" se pone en la misma línea
+    // que la tarea; si es aún más bajo, solo lo esencial. Así el botón de abajo nunca se corta.
+    val tight = androidx.glance.LocalSize.current.height < 168.dp
     RHeader(if (m.allDoneToday) "Día completo" else "Día libre", if (m.total > 0) "${m.done} de ${m.total}" else m.shortDate)
-    Spacer(GlanceModifier.height(10.dp))
+    Spacer(GlanceModifier.height(if (compact) 6.dp else 10.dp))
     RTitle(if (m.allDoneToday) "Todo listo por hoy" else "Nada para hoy", if (compact) 21.sp else 25.sp, 1)
-    if (m.tomorrow.isNotEmpty()) {
+    if (compact) {
+        val first = m.tomorrow.firstOrNull()
+        if (first != null && !tight) {
+            Spacer(GlanceModifier.height(4.dp))
+            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (first.time != null) "Mañana" else "Sin fecha", maxLines = 1, style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Bold))
+                Spacer(GlanceModifier.width(10.dp))
+                RTimeRow(first)
+            }
+        }
+    } else if (m.tomorrow.isNotEmpty()) {
         Spacer(GlanceModifier.height(8.dp))
         val tomorrowLabel = if (m.tomorrow.first().time != null) "Mañana" else "Sin fecha"
         Text(tomorrowLabel, style = TextStyle(color = c.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Bold))
@@ -365,7 +378,7 @@ private fun androidx.glance.layout.ColumnScope.RDigest(ctx: Context, m: WidgetMo
             if (d.byNano) Image(ImageProvider(R.drawable.ic_sparkle), "Gemini Nano", GlanceModifier.size(14.dp), colorFilter = ColorFilter.tint(c.primary))
         }
         Spacer(GlanceModifier.height(if (compact) 6.dp else 10.dp))
-        RTitle(d.headline, if (compact) 19.sp else 23.sp, 2)
+        RTitle(d.headline, if (compact) 19.sp else 23.sp, if (compact) 1 else 2)
         Spacer(GlanceModifier.height(if (compact) 4.dp else 8.dp))
         Column(GlanceModifier.fillMaxWidth()) {
             d.points.take(if (compact) 1 else 3).forEach { p -> RPoint(p) }

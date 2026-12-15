@@ -52,11 +52,13 @@ class GemWidget : GlanceAppWidget() {
             val expressive = state.settings.widgetStyle == STYLE_EXPRESSIVE
             GlanceTheme {
                 val compact = LocalSize.current.height < 230.dp
-                androidx.glance.layout.Box(androidx.glance.GlanceModifier.fillMaxSize(), contentAlignment = androidx.glance.layout.Alignment.TopEnd) {
+                // El destello de la IA cambia de esquina cada 40 minutos para no tapar siempre lo mismo.
+                val corner = AI_CORNERS[((System.currentTimeMillis() / (40 * 60_000L)) % AI_CORNERS.size).toInt()]
+                androidx.glance.layout.Box(androidx.glance.GlanceModifier.fillMaxSize(), contentAlignment = corner) {
                     if (expressive) ExpressiveContent(context, model, compact) else RefinadoContent(context, model, compact)
                     // Mientras Gemini Nano trabaja, una píldora animada encima (arriba a la derecha).
                     Signals.aiWork?.let { w ->
-                        androidx.glance.layout.Box(androidx.glance.GlanceModifier.padding(top = 12.dp, end = 12.dp)) { AiBadge(context, w) }
+                        androidx.glance.layout.Box(androidx.glance.GlanceModifier.padding(12.dp)) { AiBadge(context, w) }
                     }
                 }
             }
@@ -89,6 +91,12 @@ class DoneAction : ActionCallback {
 }
 
 val POSTPONE = ActionParameters.Key<String>("postpone")
+
+/** Esquinas por las que va pasando el destello de la IA en el widget. */
+val AI_CORNERS = listOf(
+    androidx.glance.layout.Alignment.TopEnd, androidx.glance.layout.Alignment.BottomStart,
+    androidx.glance.layout.Alignment.TopStart, androidx.glance.layout.Alignment.BottomEnd,
+)
 
 /** Opciones de posponer: texto del botón, código y lo que lee el lector de pantalla. */
 val POSTPONE_OPTIONS = listOf(
