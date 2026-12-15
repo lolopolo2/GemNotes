@@ -44,11 +44,14 @@ object WidgetUpdater {
     suspend fun refresh(ctx: Context) {
         if (!hasWidgets(ctx)) return
         runCatching { GemWidget().updateAll(ctx) }.onFailure { Log.w(TAG, "No pude actualizar el widget", it) }
+        runCatching { ProgressWidget().updateAll(ctx) }.onFailure { Log.w(TAG, "No pude actualizar el widget de progreso", it) }
         scheduleNext(ctx)
     }
 
-    private suspend fun hasWidgets(ctx: Context) =
-        runCatching { GlanceAppWidgetManager(ctx).getGlanceIds(GemWidget::class.java).isNotEmpty() }.getOrDefault(false)
+    private suspend fun hasWidgets(ctx: Context) = runCatching {
+        val m = GlanceAppWidgetManager(ctx)
+        m.getGlanceIds(GemWidget::class.java).isNotEmpty() || m.getGlanceIds(ProgressWidget::class.java).isNotEmpty()
+    }.getOrDefault(false)
 
     fun scheduleNext(ctx: Context) {
         val at = listOfNotNull(WidgetModel.nextBoundary(AppNotisApp.store.current), Signals.nextExpiry(ctx)).min()
@@ -84,6 +87,27 @@ class WidgetDebugReceiver : BroadcastReceiver() {
         val done = goAsync()
         AppNotisApp.scope.launch {
             try {
+                // Datos de ejemplo para el emulador (sourceApp "Ejemplo" para poder quitarlos luego).
+                if (intent.getBooleanExtra("seed", false)) {
+                    val now = System.currentTimeMillis()
+                    val zone = java.time.ZoneId.systemDefault()
+                    val today = java.time.LocalDate.now(zone)
+                    fun at(h: Int, m: Int) = today.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+                    val samples = listOf(
+                        com.appnotis.agenda.data.Task(title = "Gimnasio", dueAt = minOf(at(9, 0), now - 3_600_000), done = true, doneAt = now, sourceApp = "Ejemplo"),
+                        com.appnotis.agenda.data.Task(title = "Llamar al dentista", dueAt = minOf(at(11, 0), now - 1_800_000), done = true, doneAt = now, sourceApp = "Ejemplo"),
+                        com.appnotis.agenda.data.Task(
+                            title = "Recoger el paquete", dueAt = now + 25 * 60_000, location = "Correos de la plaza",
+                            note = "Cierra a las 20:00. Lleva el DNI y el código de recogida.", sourceApp = "Ejemplo",
+                        ),
+                        com.appnotis.agenda.data.Task(title = "Inglés", dueAt = minOf(now + 3 * 3_600_000, at(23, 0)), sourceApp = "Ejemplo"),
+                        com.appnotis.agenda.data.Task(title = "Cena con Marta", dueAt = minOf(now + 5 * 3_600_000, at(23, 30)), sourceApp = "Ejemplo"),
+                    )
+                    samples.forEach { AppNotisApp.store.upsertTask(it) }
+                }
+                if (intent.getBooleanExtra("unseed", false)) AppNotisApp.store.update { s ->
+                    s.copy(tasks = s.tasks.filterNot { it.sourceApp == "Ejemplo" })
+                }
                 if (intent.getBooleanExtra("purgeShell", false)) {
                     val gone = AppNotisApp.store.current.suggestions.filter { it.sourceApp == "Shell" }
                     Log.i("WidgetDebug", "Borro ${gone.size} propuestas de prueba: ${gone.map { it.title }}")

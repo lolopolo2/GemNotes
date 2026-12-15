@@ -183,7 +183,7 @@ data class WidgetModel(
                 tomorrow = tomorrow,
                 context = focusTask?.let { t ->
                     t.note?.takeIf { it.isNotBlank() }
-                        ?: t.sourceApp?.let { "De un mensaje de $it" }
+                        ?: t.sourceApp?.takeIf { t.origin == Origin.NOTIFICATION }?.let { "De un mensaje de $it" }
                 },
             )
         }

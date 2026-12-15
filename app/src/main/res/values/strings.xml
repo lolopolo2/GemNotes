@@ -5,6 +5,8 @@
     <string name="listener_label">GemNotes · detector de planes</string>
     <string name="widget_label">Tu día</string>
     <string name="widget_description">Lo que toca ahora, lo siguiente y tu progreso del día</string>
+    <string name="progress_widget_label">Progreso</string>
+    <string name="progress_widget_description">Cuánto llevas hecho hoy y qué viene después</string>
     <string name="a11y_label">GemNotes · planes en pantalla</string>
     <string name="a11y_summary">Propone recordatorios al instante cuando alguien te plantea un plan</string>
     <string name="a11y_description">Lee, solo en tu móvil y solo en las apps de mensajería que elijas, los mensajes que llegan a la conversación abierta. Si alguien te propone un plan con fecha u hora, muestra una píldora flotante para crear el recordatorio. Nada sale del teléfono.</string>

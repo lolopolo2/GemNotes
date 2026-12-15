@@ -216,6 +216,7 @@ private fun androidx.glance.layout.ColumnScope.ENext(m: WidgetModel, compact: Bo
     }
     val after = m.next.filter { it.isToday }.take(2)
     if (after.isNotEmpty()) {
+        Spacer(GlanceModifier.height(6.dp))
         Spacer(GlanceModifier.defaultWeight())
         Row(GlanceModifier.fillMaxWidth()) {
             after.forEachIndexed { k, i ->

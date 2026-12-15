@@ -129,6 +129,17 @@
                 android:resource="@xml/gem_widget_info" />
         </receiver>
         <receiver
+            android:name=".widget.ProgressWidgetReceiver"
+            android:exported="true"
+            android:label="@string/progress_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/progress_widget_info" />
+        </receiver>
+        <receiver
             android:name=".widget.WidgetTickReceiver"
             android:exported="false" />
 
