@@ -8,6 +8,8 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import com.appnotis.agenda.AppNotisApp
 import com.appnotis.agenda.ai.Analyzer
+import com.appnotis.agenda.widget.OtpDetector
+import com.appnotis.agenda.widget.Signals
 import kotlinx.coroutines.launch
 
 /**
@@ -18,14 +20,31 @@ class NotisListenerService : NotificationListenerService() {
 
     private var screenshots: ScreenshotWatcher? = null
 
+    /** Pantalla apagada / desbloqueo: para saber cuándo acabas de despertar (widget). */
+    private val screen = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+            when (i.action) {
+                android.content.Intent.ACTION_SCREEN_OFF -> Signals.onScreenOff(applicationContext)
+                android.content.Intent.ACTION_USER_PRESENT -> Signals.onUserPresent(applicationContext)
+            }
+        }
+    }
+
     override fun onListenerConnected() {
         super.onListenerConnected()
         Log.i(TAG, "Listener conectado")
         screenshots = ScreenshotWatcher(applicationContext).also { it.start() }
+        runCatching {
+            registerReceiver(screen, android.content.IntentFilter().apply {
+                addAction(android.content.Intent.ACTION_SCREEN_OFF)
+                addAction(android.content.Intent.ACTION_USER_PRESENT)
+            }, RECEIVER_NOT_EXPORTED)
+        }
     }
 
     override fun onListenerDisconnected() {
         screenshots?.stop()
+        runCatching { unregisterReceiver(screen) }
         screenshots = null
         super.onListenerDisconnected()
     }
@@ -34,6 +53,8 @@ class NotisListenerService : NotificationListenerService() {
         val settings = AppNotisApp.store.current.settings
         if (!settings.listenEnabled) return
         if (sbn.packageName == packageName) return
+        // Un mensaje con un código de verificación no es un plan: se enseña en el widget y ya.
+        if (settings.codesInWidget && findCode(sbn)) return
         // En builds de depuración aceptamos también "adb shell cmd notification post" para probar.
         val debugShell = sbn.packageName == "com.android.shell" &&
             (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -52,6 +73,22 @@ class NotisListenerService : NotificationListenerService() {
             runCatching { Analyzer.analyzeMessage(applicationContext, appLabel, sender, text) }
                 .onFailure { Log.w(TAG, "Fallo analizando", it) }
         }
+    }
+
+    /**
+     * Códigos de verificación de cualquier app (Gmail, Mensajes, el banco…). Se quedan solo en
+     * memoria para el widget y caducan solos: no se guardan ni se mandan a ningún sitio.
+     */
+    private fun findCode(sbn: StatusBarNotification): Boolean {
+        val e = sbn.notification.extras ?: return false
+        val text = listOfNotNull(
+            e.getCharSequence(Notification.EXTRA_TITLE),
+            e.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(Notification.EXTRA_TEXT),
+        ).joinToString(" · ")
+        val f = OtpDetector.find(text) ?: return false
+        val now = System.currentTimeMillis()
+        Signals.setCode(applicationContext, Signals.Code(f.code, f.purpose, label(sbn.packageName) ?: "Notificación", now, now + f.validMs))
+        return true
     }
 
     /** Devuelve (remitente, texto del último mensaje). */

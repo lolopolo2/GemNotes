@@ -32,7 +32,7 @@ object WidgetUpdater {
     fun start(app: Context) {
         AppNotisApp.scope.launch {
             AppNotisApp.store.state
-                .map { s -> s.tasks to s.suggestions.count { it.status == SuggestionStatus.PENDING } }
+                .map { s -> Triple(s.tasks, s.suggestions.filter { it.status == SuggestionStatus.PENDING }.map { it.id }, s.settings.widgetStyle) }
                 .distinctUntilChanged()
                 .drop(1) // el estado inicial ya lo pinta el propio widget
                 .debounce(600)
@@ -51,7 +51,7 @@ object WidgetUpdater {
         runCatching { GlanceAppWidgetManager(ctx).getGlanceIds(GemWidget::class.java).isNotEmpty() }.getOrDefault(false)
 
     fun scheduleNext(ctx: Context) {
-        val at = WidgetModel.nextBoundary(AppNotisApp.store.current)
+        val at = listOfNotNull(WidgetModel.nextBoundary(AppNotisApp.store.current), Signals.nextExpiry(ctx)).min()
         val pi = PendingIntent.getBroadcast(
             ctx, REQ, Intent(ctx, WidgetTickReceiver::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -67,6 +67,44 @@ class WidgetTickReceiver : BroadcastReceiver() {
         val done = goAsync()
         AppNotisApp.scope.launch {
             try { WidgetUpdater.refresh(ctx) } finally { done.finish() }
+        }
+    }
+}
+
+/**
+ * Solo en builds de depuración (el receptor no se exporta en release): fuerza un estado para
+ * revisar el diseño en el móvil.
+ *   adb shell am broadcast -n com.appnotis.agenda/.widget.WidgetDebugReceiver --es mode CODE
+ * mode: CODE | MENTION | MORNING | NEXT | CLOSED | REAL; style: refinado | expressive
+ */
+class WidgetDebugReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val ctx = context.applicationContext
+        if ((ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) return
+        val done = goAsync()
+        AppNotisApp.scope.launch {
+            try {
+                if (intent.getBooleanExtra("purgeShell", false)) {
+                    val gone = AppNotisApp.store.current.suggestions.filter { it.sourceApp == "Shell" }
+                    Log.i("WidgetDebug", "Borro ${gone.size} propuestas de prueba: ${gone.map { it.title }}")
+                    gone.forEach { com.appnotis.agenda.notify.Notifier.cancel(ctx, com.appnotis.agenda.notify.Notifier.suggestionNotifId(it.id)) }
+                    AppNotisApp.store.update { s -> s.copy(suggestions = s.suggestions.filterNot { it.sourceApp == "Shell" }) }
+                }
+                intent.getStringExtra("style")?.let { st ->
+                    AppNotisApp.store.update { it.copy(settings = it.settings.copy(widgetStyle = st)) }
+                }
+                when (val mode = intent.getStringExtra("mode")) {
+                    null -> Unit
+                    "REAL" -> { WidgetPreview.forced = null; Signals.clearCode(ctx); Signals.dismissMorning(ctx) }
+                    "CODE" -> {
+                        WidgetPreview.forced = null
+                        val now = System.currentTimeMillis()
+                        Signals.setCode(ctx, Signals.Code("482 913", "Para iniciar sesión", "Gmail", now - 10_000, now + 5 * 60_000))
+                    }
+                    else -> WidgetPreview.forced = WidgetModel.Mode.valueOf(mode)
+                }
+                WidgetUpdater.refresh(ctx)
+            } finally { done.finish() }
         }
     }
 }

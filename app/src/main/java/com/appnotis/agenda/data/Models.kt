@@ -89,19 +89,23 @@ data class Settings(
     val defaultRemindBeforeMin: Int = 15,
     val snoozeMinutes: Int = 10,
     /** Paleta de acento: "system" (Material You), "azul", "lavanda", "verde", "rosa", "ambar". */
-    val themeColor: String = "azul",
+    val themeColor: String = "system",
     /** Avisar como alarma a pantalla completa en lugar de notificación (por defecto en tareas nuevas). */
     val alarmByDefault: Boolean = false,
     /** Versión de la lista de apps (para migrar ajustes antiguos). */
     val appsVersion: Int = 1,
     /** Versión de los interruptores de funciones (para apagar una vez lo que ya no se usa). */
     val featuresVersion: Int = 0,
+    /** Estilo de los widgets: "refinado" o "expressive". */
+    val widgetStyle: String = "refinado",
+    /** Enseñar en el widget los códigos de verificación que lleguen (solo en memoria, caducan solos). */
+    val codesInWidget: Boolean = true,
 ) {
     companion object {
         /** Por ahora solo WhatsApp activado; el resto se puede activar en Ajustes. */
         val DEFAULT_WATCHED_APPS = setOf("com.whatsapp", "com.whatsapp.w4b")
         const val APPS_VERSION = 2
-        const val FEATURES_VERSION = 1
+        const val FEATURES_VERSION = 2
 
         /** Apps de mensajería que se pueden leer (se muestran las instaladas). */
         val KNOWN_APPS = listOf(

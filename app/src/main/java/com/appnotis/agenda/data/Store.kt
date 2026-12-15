@@ -39,7 +39,13 @@ class Store(context: Context) {
             st = st.copy(watchedApps = Settings.DEFAULT_WATCHED_APPS, appsVersion = Settings.APPS_VERSION)
         // Live Update y capturas se apagan una sola vez; luego se pueden volver a encender en Ajustes.
         if (st.featuresVersion < Settings.FEATURES_VERSION)
-            st = st.copy(screenshotsEnabled = false, liveEnabled = false, featuresVersion = Settings.FEATURES_VERSION)
+            st = st.copy(
+                screenshotsEnabled = if (st.featuresVersion < 1) false else st.screenshotsEnabled,
+                liveEnabled = if (st.featuresVersion < 1) false else st.liveEnabled,
+                // v2: la app pasa a usar el color del sistema, como los widgets (se puede cambiar en Ajustes).
+                themeColor = if (st.themeColor == "azul") "system" else st.themeColor,
+                featuresVersion = Settings.FEATURES_VERSION,
+            )
         return if (st == s.settings) s else s.copy(settings = st)
     }
 

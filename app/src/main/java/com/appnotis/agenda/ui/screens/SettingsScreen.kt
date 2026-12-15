@@ -143,9 +143,25 @@ fun SettingsScreen(
         item {
             GlassCard(Modifier.fillMaxWidth()) {
                 Text("Color de la app", color = Nx.Text, style = MaterialTheme.typography.bodyMedium)
-                Text("Se aplica igual en tema claro y oscuro. «Sistema» usa los colores de tu fondo de pantalla.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                Text("Se aplica igual en tema claro y oscuro. «Sistema» usa los colores de Android, como los widgets.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(10.dp))
                 PaletteRow(s.themeColor) { key -> onSettings { it.copy(themeColor = key) } }
+            }
+        }
+        // ---- Widget ----
+        item { Header("Widget") }
+        item {
+            GlassCard(Modifier.fillMaxWidth()) {
+                Text("Estilo del widget", color = Nx.Text, style = MaterialTheme.typography.bodyMedium)
+                Text("Siempre con los colores del sistema. Cambia al momento en la pantalla de inicio.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(10.dp))
+                WidgetStyleRow(s.widgetStyle) { st -> onSettings { it.copy(widgetStyle = st) } }
+                Spacer(Modifier.height(14.dp))
+                ToggleRow("Códigos de verificación", s.codesInWidget) { v -> onSettings { it.copy(codesInWidget = v) } }
+                Text(
+                    "Si llega un código (Gmail, SMS, el banco…), el widget lo enseña con un botón para copiarlo. Se queda solo en memoria, caduca en unos minutos y nunca se guarda ni sale del móvil.",
+                    color = Nx.TextFaint, style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
         item { Header("Avisos") }
@@ -302,6 +318,72 @@ private fun PaletteRow(selected: String, onSelect: (String) -> Unit) {
                         .clickable { onSelect(p.key) },
                 )
                 Text(p.label, style = MaterialTheme.typography.labelSmall, color = if (sel) Nx.Text else Nx.TextDim)
+            }
+        }
+    }
+}
+
+/** Dos tarjetas con una miniatura de cada estilo del widget. */
+@Composable
+private fun WidgetStyleRow(selected: String, onSelect: (String) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        listOf("refinado" to "Refinado", "expressive" to "Expressive").forEach { (key, label) ->
+            val sel = key == selected
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(20.dp))
+                    .border(if (sel) 2.dp else 1.dp, if (sel) cs.primary else cs.outlineVariant, RoundedCornerShape(20.dp))
+                    .clickable { onSelect(key) }
+                    .padding(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // Miniatura: la forma general de cada estilo.
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(74.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (key == "refinado") cs.surfaceContainerHighest.copy(alpha = 0.7f) else cs.surfaceContainer)
+                        .padding(8.dp),
+                ) {
+                    if (key == "refinado") {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(cs.primary))
+                            Spacer(Modifier.width(4.dp))
+                            Box(Modifier.width(30.dp).height(5.dp).clip(CircleShape).background(cs.primary.copy(alpha = 0.6f)))
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Box(Modifier.fillMaxWidth(0.8f).height(10.dp).clip(CircleShape).background(cs.onSurface))
+                        Spacer(Modifier.height(4.dp))
+                        Box(Modifier.fillMaxWidth(0.5f).height(5.dp).clip(CircleShape).background(cs.onSurfaceVariant.copy(alpha = 0.6f)))
+                        Spacer(Modifier.weight(1f))
+                        Box(Modifier.width(44.dp).height(12.dp).clip(CircleShape).background(cs.inverseSurface))
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(cs.primaryContainer))
+                            Spacer(Modifier.width(4.dp))
+                            Box(Modifier.width(30.dp).height(5.dp).clip(CircleShape).background(cs.onSurfaceVariant.copy(alpha = 0.6f)))
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            Modifier.fillMaxWidth().height(26.dp).clip(RoundedCornerShape(10.dp)).background(cs.primaryContainer).padding(horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.weight(1f).height(7.dp).clip(CircleShape).background(cs.onPrimaryContainer))
+                            Spacer(Modifier.width(6.dp))
+                            Box(Modifier.size(16.dp).clip(RoundedCornerShape(6.dp)).background(cs.primary))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(4.dp)).background(cs.secondaryContainer))
+                            Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(4.dp)).background(cs.secondaryContainer))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(label, style = MaterialTheme.typography.labelLarge, color = if (sel) cs.primary else Nx.Text)
             }
         }
     }

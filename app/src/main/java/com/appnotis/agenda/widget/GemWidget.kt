@@ -1,56 +1,40 @@
 package com.appnotis.agenda.widget
 
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import androidx.compose.runtime.Composable
+import android.content.pm.PackageManager
+import android.os.PersistableBundle
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
-import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
-import androidx.glance.Image
-import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
+import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
-import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
-import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.background
-import androidx.glance.layout.Alignment
-import androidx.glance.layout.Box
-import androidx.glance.layout.Column
-import androidx.glance.layout.Row
-import androidx.glance.layout.Spacer
-import androidx.glance.layout.fillMaxSize
-import androidx.glance.layout.fillMaxWidth
-import androidx.glance.layout.height
-import androidx.glance.layout.padding
-import androidx.glance.layout.size
-import androidx.glance.layout.width
-import androidx.glance.text.FontWeight
-import androidx.glance.text.Text
-import androidx.glance.text.TextStyle
-import androidx.glance.text.TextDecoration
 import com.appnotis.agenda.AppNotisApp
 import com.appnotis.agenda.MainActivity
-import com.appnotis.agenda.R
+import com.appnotis.agenda.data.Settings
 import com.appnotis.agenda.data.TaskOps
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
- * Widget de la pantalla de inicio (fase 1): lo que toca ahora, lo siguiente y el progreso del día.
- * Línea del día con los colores del sistema. 4×2 por defecto.
+ * Widget inteligente de la pantalla de inicio (sustituye al Now Brief). Enseña una sola cosa
+ * importante según la prioridad de [WidgetModel.Mode] y se dibuja en uno de los dos estilos
+ * de docs/widget/README.md, a elegir en Ajustes: [RefinadoContent] o [ExpressiveContent].
  */
 class GemWidget : GlanceAppWidget() {
 
@@ -61,15 +45,19 @@ class GemWidget : GlanceAppWidget() {
             // Se lee dentro de la composición: mientras la sesión de Glance sigue viva, cualquier
             // cambio del Store redibuja el widget al momento.
             val state by AppNotisApp.store.state.collectAsState()
-            val model = remember(state) { WidgetModel.from(state) }
-            GlanceTheme { Content(context, model) }
+            val signals by Signals.version.collectAsState()
+            val model = remember(state, signals) { WidgetPreview.model(context, state) }
+            val expressive = state.settings.widgetStyle == STYLE_EXPRESSIVE
+            GlanceTheme {
+                val compact = LocalSize.current.height < 230.dp
+                if (expressive) ExpressiveContent(context, model, compact) else RefinadoContent(context, model, compact)
+            }
         }
     }
 
     companion object {
-        val SMALL = DpSize(180.dp, 110.dp)
-        val MEDIUM = DpSize(250.dp, 180.dp)
-        val LARGE = DpSize(250.dp, 260.dp)
+        const val STYLE_REFINADO = "refinado"
+        const val STYLE_EXPRESSIVE = "expressive"
     }
 }
 
@@ -77,188 +65,134 @@ class GemWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = GemWidget()
 }
 
-/** Botón "Hecho" del widget. */
+// ---------------------------------------------------------------- acciones
+
+val TASK_ID = ActionParameters.Key<String>("taskId")
+val SUGGESTION_ID = ActionParameters.Key<String>("suggestionId")
+
+/** Botón "Hecho". */
 class DoneAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val id = parameters[TASK_ID] ?: return
+        val id = parameters[TASK_ID]?.takeIf { it.isNotEmpty() } ?: return
         TaskOps.setDone(context, id, true)
         // El Store avisa al widget (WidgetUpdater); aquí no hace falta nada más.
     }
 
-    companion object {
-        val TASK_ID = ActionParameters.Key<String>("taskId")
+}
+
+/** "Copiar código": al portapapeles marcado como sensible (Android no lo enseña en la vista previa). */
+class CopyCodeAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val c = Signals.code() ?: return
+        val clip = ClipData.newPlainText("Código", c.code.replace(" ", "")).apply {
+            description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        }
+        withContext(Dispatchers.Main) {
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+        }
     }
 }
 
-private fun openApp(ctx: Context, tab: String? = null) = actionStartActivity(
+/** "Ya está": se olvida el código y el widget vuelve a lo de antes. */
+class ClearCodeAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) =
+        Signals.clearCode(context)
+}
+
+/** "Guardar plan": acepta la sugerencia y la convierte en tarea. */
+class AcceptPlanAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val id = parameters[SUGGESTION_ID] ?: return
+        TaskOps.acceptSuggestion(context, id)
+    }
+}
+
+/** Cierra el resumen "Mientras dormías". */
+class DismissMorningAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) =
+        Signals.dismissMorning(context)
+}
+
+fun doneAction(id: String) = actionRunCallback<DoneAction>(actionParametersOf(TASK_ID to id))
+fun acceptAction(id: String) = actionRunCallback<AcceptPlanAction>(actionParametersOf(SUGGESTION_ID to id))
+
+fun openApp(ctx: Context, tab: String? = null): Action = actionStartActivity(
     Intent(ctx, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         .apply { tab?.let { putExtra(MainActivity.EXTRA_TAB, it) } }
 )
 
-// ---------------------------------------------------------------------------------------------
-// "Línea del día": fecha a la izquierda y completadas a la derecha; debajo, el día en filas
-// (hora · tarea). Lo que toca ahora va resaltado en una píldora con su botón de hecho.
-// Colores del sistema (Material You), igual que el resto del móvil.
-// ---------------------------------------------------------------------------------------------
-
-private const val ROW_DP = 28
-private const val FOCUS_DP = 50
-
-@Composable
-private fun Content(ctx: Context, m: WidgetModel) {
-    val c = GlanceTheme.colors
-    val size = LocalSize.current
-    // Filas que caben: alto - márgenes (28) - cabecera (28) - foco.
-    val spare = ((size.height.value - 28 - 28 - FOCUS_DP) / ROW_DP).toInt().coerceAtLeast(0)
-    // Antes del foco, como mucho una ya hecha (la última); sin nada pendiente, las que quepan.
-    val before = when {
-        m.focus == null -> m.doneToday.takeLast(spare)
-        spare >= 2 -> m.doneToday.takeLast(1)
-        else -> emptyList()
+/** Abre la app de la que vino un mensaje ("WhatsApp") o, si no se encuentra, los planes de GemNotes. */
+fun openSource(ctx: Context, appLabel: String?): Action {
+    val pm = ctx.packageManager
+    val pkg = Settings.KNOWN_APPS.firstOrNull { p ->
+        runCatching {
+            pm.getApplicationLabel(pm.getApplicationInfo(p, PackageManager.ApplicationInfoFlags.of(0))).toString() == appLabel
+        }.getOrDefault(false)
     }
-    val after = m.next.take(spare - before.size)
-
-    Column(
-        GlanceModifier
-            .fillMaxSize()
-            .background(c.widgetBackground)
-            .cornerRadius(android.R.dimen.system_app_widget_background_radius)
-            .padding(14.dp)
-            .clickable(openApp(ctx)),
-    ) {
-        Header(m)
-        Spacer(GlanceModifier.height(6.dp))
-        Column(GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
-            before.forEach { Line(it) }
-            val f = m.focus
-            if (f == null) EmptyPill(ctx, m) else FocusPill(m, f)
-            after.forEach { Line(it) }
-        }
-    }
+    val launch = pkg?.let { pm.getLaunchIntentForPackage(it) }
+    return if (launch != null) actionStartActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    else openApp(ctx, MainActivity.TAB_SUGGESTIONS)
 }
 
-@Composable
-private fun Header(m: WidgetModel) {
-    val c = GlanceTheme.colors
-    Row(GlanceModifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            m.dateLabel, maxLines = 1,
-            style = TextStyle(color = c.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold),
-            modifier = GlanceModifier.defaultWeight(),
-        )
-        if (m.total > 0) {
-            Box(
-                GlanceModifier
-                    .background(if (m.allDoneToday) c.primary else c.secondaryContainer)
-                    .cornerRadius(10.dp)
-                    .padding(horizontal = 9.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    if (m.allDoneToday) "✓ ${m.total}/${m.total}" else "${m.done}/${m.total}",
-                    style = TextStyle(
-                        color = if (m.allDoneToday) c.onPrimary else c.onSecondaryContainer,
-                        fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                    ),
-                )
-            }
-        }
-    }
-}
+/** Construye el modelo con las señales en memoria (y, en depuración, la vista previa forzada). */
+object WidgetPreview {
+    /** Solo depuración: fuerza un estado para revisarlo en el móvil (null = el real). */
+    @Volatile var forced: WidgetModel.Mode? = null
+        set(v) { field = v; Signals.version.value++ }
 
-/** Hora corta para la columna de la izquierda ("18:30", "Mañ." o "—"). */
-private fun shortWhen(i: WidgetModel.Item): String = when {
-    i.whenLabel == null -> "—"
-    i.isToday -> i.whenLabel
-    else -> i.whenLabel.substringBefore(" ·")
-}
-
-/** Fila normal: hecha (tachada) o pendiente. */
-@Composable
-private fun Line(i: WidgetModel.Item) {
-    val c = GlanceTheme.colors
-    val col = if (i.done) c.outline else c.onSurface
-    Row(
-        GlanceModifier.fillMaxWidth().height(ROW_DP.dp).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            shortWhen(i), maxLines = 1,
-            style = TextStyle(color = if (i.done) c.outline else c.onSurfaceVariant, fontSize = 13.sp),
-            modifier = GlanceModifier.width(48.dp),
-        )
-        Text(
-            i.title, maxLines = 1,
-            style = TextStyle(
-                color = col, fontSize = 14.sp,
-                textDecoration = if (i.done) TextDecoration.LineThrough else TextDecoration.None,
-            ),
-            modifier = GlanceModifier.defaultWeight(),
-        )
-        if (i.done) Image(
-            ImageProvider(R.drawable.ic_widget_check), contentDescription = null,
-            modifier = GlanceModifier.size(14.dp), colorFilter = ColorFilter.tint(c.outline),
-        )
-    }
-}
-
-/** Lo que toca: píldora resaltada con su botón de hecho. */
-@Composable
-private fun FocusPill(m: WidgetModel, f: WidgetModel.Item) {
-    val c = GlanceTheme.colors
-    val bg = if (f.overdue) c.errorContainer else c.primaryContainer
-    val fg = if (f.overdue) c.onErrorContainer else c.onPrimaryContainer
-    val btn = if (f.overdue) c.error else c.primary
-    val onBtn = if (f.overdue) c.onError else c.onPrimary
-    Row(
-        GlanceModifier.fillMaxWidth().height(FOCUS_DP.dp).padding(vertical = 3.dp)
-            .background(bg).cornerRadius(22.dp).padding(start = 12.dp, end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            if (m.level == WidgetModel.Level.SOON && f.whenLabel == null) "Ya" else shortWhen(f), maxLines = 1,
-            style = TextStyle(color = fg, fontSize = 13.sp, fontWeight = FontWeight.Bold),
-            modifier = GlanceModifier.width(48.dp),
-        )
-        Text(
-            f.title, maxLines = 1,
-            style = TextStyle(color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold),
-            modifier = GlanceModifier.defaultWeight(),
-        )
-        Spacer(GlanceModifier.width(6.dp))
-        Box(
-            GlanceModifier.size(34.dp).background(btn).cornerRadius(13.dp)
-                .clickable(actionRunCallback<DoneAction>(actionParametersOf(DoneAction.TASK_ID to f.id))),
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(
-                ImageProvider(R.drawable.ic_widget_check), contentDescription = "Hecho",
-                modifier = GlanceModifier.size(18.dp), colorFilter = ColorFilter.tint(onBtn),
+    fun model(ctx: Context, state: com.appnotis.agenda.data.AppState): WidgetModel {
+        val now = System.currentTimeMillis()
+        val real = WidgetModel.from(state, now, Signals.code(now), Signals.morning(ctx, now))
+        return when (forced) {
+            null -> real
+            WidgetModel.Mode.MENTION -> real.copy(
+                mode = WidgetModel.Mode.MENTION,
+                mention = real.mention ?: WidgetModel.Mention(
+                    suggestionId = "", isMention = true, app = "WhatsApp", appPackage = null,
+                    from = "Carlos · Pádel jueves", text = "@David ¿llevas tú las bolas? Somos 4 a las 19:30",
+                    plan = "jueves 19:30", ago = "ahora",
+                ),
             )
+            WidgetModel.Mode.MORNING -> real.copy(
+                mode = WidgetModel.Mode.MORNING,
+                morning = real.morning.ifEmpty {
+                    listOf(
+                        WidgetModel.Line("W", "Marta confirmó la cena de las 21:00"),
+                        WidgetModel.Line("C", "Tu paquete ya está en Correos"),
+                        WidgetModel.Line("G", "La reunión del jueves pasa a las 10:30"),
+                    )
+                },
+            )
+            WidgetModel.Mode.NEXT -> if (real.focus != null) real.copy(mode = WidgetModel.Mode.NEXT) else real.copy(
+                mode = WidgetModel.Mode.NEXT, level = WidgetModel.Level.SOON, done = 2, total = 5,
+                focus = WidgetModel.Item("", "Recoger el paquete", "17:30", "Correos de la plaza", true, false, relative = "en 25 min", time = "17:30"),
+                context = "Cierra a las 20:00. Lleva el DNI y el código de recogida.",
+                next = listOf(
+                    WidgetModel.Item("", "Inglés", "19:00", null, true, false, time = "19:00"),
+                    WidgetModel.Item("", "Cena con Marta", "21:00", null, true, false, time = "21:00"),
+                ),
+            )
+            else -> real.copy(mode = forced!!)
         }
     }
 }
 
-/** Nada pendiente: píldora para apuntar algo (abre la app en Hoy). */
-@Composable
-private fun EmptyPill(ctx: Context, m: WidgetModel) {
-    val c = GlanceTheme.colors
-    Row(
-        GlanceModifier.fillMaxWidth().height(FOCUS_DP.dp).padding(vertical = 3.dp)
-            .background(c.secondaryContainer).cornerRadius(22.dp).padding(start = 16.dp, end = 6.dp)
-            .clickable(openApp(ctx, MainActivity.TAB_TODAY)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            if (m.allDoneToday) "Todo hecho por hoy" else "Nada pendiente hoy", maxLines = 1,
-            style = TextStyle(color = c.onSecondaryContainer, fontSize = 15.sp, fontWeight = FontWeight.Bold),
-            modifier = GlanceModifier.defaultWeight(),
-        )
-        Box(
-            GlanceModifier.size(34.dp).background(c.secondary).cornerRadius(13.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("+", style = TextStyle(color = c.onSecondary, fontSize = 20.sp, fontWeight = FontWeight.Bold))
-        }
+/** Texto de la cabecera a la derecha: "2 de 5 hechas" o la fecha corta. */
+fun WidgetModel.progressLabel(): String = if (total > 0) "$done de $total hechas" else shortDate
+
+/** "Caduca a las 14:35" (el widget no puede contar segundos sin despertar la app). */
+fun Signals.Code.expiryLabel(): String =
+    "Caduca a las " + com.appnotis.agenda.data.Fmt.time(expiresAt)
+
+fun Signals.Code.agoLabel(now: Long = System.currentTimeMillis()): String {
+    val s = (now - receivedAt) / 1000
+    return when {
+        s < 60 -> "hace ${s.coerceAtLeast(1)} s"
+        else -> "hace ${s / 60} min"
     }
 }
+
+/** Primera tarea con hora de hoy ("09:00 Gimnasio") para el resumen al despertar. */
+fun WidgetModel.firstLabel(): String? = focus?.let { f -> listOfNotNull(f.time?.takeIf { f.isToday }, f.title).joinToString(" ") }
+
