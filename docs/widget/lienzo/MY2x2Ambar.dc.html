@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Sistema ámbar · claro</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,400..900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400;8..144,500;8..144,700&display=swap">
+<style>
+body{margin:0}
+@keyframes drift{0%{transform:translate(0,0) scale(1)}50%{transform:translate(-40px,30px) scale(1.15)}100%{transform:translate(10px,-10px) scale(0.95)}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.35}}
+.blob{animation:drift 16s ease-in-out infinite alternate}
+.blob.fast{animation-duration:7s}
+.pulse{animation:pulse 2s ease-in-out infinite}
+.st>*{animation:rise .7s cubic-bezier(.2,.8,.2,1) both}
+.st>*:nth-child(2){animation-delay:.07s}.st>*:nth-child(3){animation-delay:.14s}.st>*:nth-child(4){animation-delay:.21s}.st>*:nth-child(5){animation-delay:.28s}.st>*:nth-child(n+6){animation-delay:.35s}
+@keyframes rise{from{opacity:0;filter:blur(8px);transform:translateY(12px)}to{opacity:1;filter:none;transform:none}}
+.ring{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.6s cubic-bezier(.2,.8,.2,1) .3s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion: reduce){.blob,.pulse,.st>*{animation:none}.ring{animation:none;stroke-dashoffset:0}}
+</style>
+</helmet>
+<div style="width: 412px; height: 400px; position: relative; overflow: hidden; background: {{c.wall}}; font-family: 'Google Sans Flex', 'Roboto Flex', system-ui, sans-serif">
+<div aria-hidden="true" style="position: absolute; width: 380px; height: 380px; left: -150px; top: -70px; border-radius: 50%; background: {{c.w1}}"></div>
+<div aria-hidden="true" style="position: absolute; width: 320px; height: 320px; right: -140px; top: 170px; border-radius: 44%; background: {{c.w2}}; transform: rotate(18deg)"></div>
+<div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center">
+<div style="display: flex; gap: 16px">
+<div style="width: 182px; height: 182px; box-sizing: border-box; border-radius: 28px; position: relative; overflow: hidden; background: {{c.surfA}}; backdrop-filter: blur(32px) saturate(1.2); -webkit-backdrop-filter: blur(32px) saturate(1.2); border: 1px solid {{c.line}}; color: {{c.onSurface}}">
+<div class="blob" aria-hidden="true" style="position: absolute; width: 146px; height: 146px; right: -55px; top: -64px; border-radius: 50%; background: {{c.blob}}; filter: blur(56px); opacity: 0.5"></div>
+<div class="st" style="position: relative; height: 100%; box-sizing: border-box; padding: 18px; display: flex; flex-direction: column">
+<div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; margin: -6px">
+<div style="position: relative; width: 104px; height: 104px">
+<svg width="104" height="104" viewBox="0 0 100 100" role="img" aria-label="2 de 5 hechas"><circle cx="50" cy="50" r="40" fill="none" stroke="{{c.track}}" stroke-width="5"></circle><path class="ring" pathLength="1" d="M50.0 10.0 L51.6 8.7 L53.3 8.0 L54.9 8.2 L56.5 9.2 L57.8 10.8 L59.0 12.4 L60.3 13.5 L61.7 13.9 L63.4 13.7 L65.3 13.0 L67.3 12.5 L69.1 12.5 L70.6 13.3 L71.6 14.8 L72.2 16.7 L72.8 18.7 L73.5 20.2 L74.6 21.2 L76.3 21.6 L78.3 21.7 L80.3 22.0 L82.0 22.7 L83.1 23.9 L83.4 25.7 L83.3 27.8 L83.0 29.8 L83.1 31.5 L83.8 32.8 L85.2 33.8 L87.0 34.7 L88.7 35.7 L90.0 37.0 L90.5 38.6 L90.2 40.4 L89.2 42.2 L88.2 43.9 L87.6 45.5 L87.8 47.0 L88.7 48.5 L90.0 50.0 L91.3 51.6 L92.0 53.3 L91.8 54.9 L90.8 56.5 L89.2 57.8 L87.6 59.0 L86.5 60.3 L86.1 61.7 L86.3 63.4 L87.0 65.3 L87.5 67.3 L87.5 69.1 L86.7 70.6 L85.2 71.6 L83.3 72.2 L81.3 72.8 L79.8 73.5 L78.8 74.6 L78.4 76.3 L78.3 78.3 L78.0 80.3 L77.3 82.0 L76.1 83.1 L74.3 83.4" fill="none" stroke="{{c.primary}}" stroke-width="5" stroke-linecap="round"></path></svg>
+<div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1"><div style="font-size: 28px; font-weight: 700">2/5</div><div style="font-size: 12px; color: {{c.onSurfaceVariant}}; margin-top: 4px">hoy</div></div>
+</div>
+<div style="font-size: 13px; margin-top: 8px; color: {{c.onSurfaceVariant}}">Siguiente · 17:30</div></div>
+</div>
+</div>
+<div style="width: 182px; height: 182px; box-sizing: border-box; border-radius: 28px; position: relative; overflow: hidden; background: {{c.surfA}}; backdrop-filter: blur(32px) saturate(1.2); -webkit-backdrop-filter: blur(32px) saturate(1.2); border: 1px solid {{c.line}}; color: {{c.onSurface}}">
+<div class="blob fast" aria-hidden="true" style="position: absolute; width: 146px; height: 146px; right: -55px; top: -64px; border-radius: 50%; background: {{c.blob}}; filter: blur(46px); opacity: 0.95"></div>
+<div class="st" style="position: relative; height: 100%; box-sizing: border-box; padding: 18px; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 6px; font-size: 12px"><div class="pulse" style="width: 7px; height: 7px; border-radius: 4px; background: {{c.primary}}"></div><div style="font-weight: 700; color: {{c.primary}}">Código</div><div style="color: {{c.onSurfaceVariant}}">· Gmail</div></div>
+<div style="font-size: 30px; font-weight: 700; letter-spacing: 1px; margin-top: 12px; font-variant-numeric: tabular-nums">482 913</div>
+<div style="font-size: 12px; color: {{c.onSurfaceVariant}}">Caduca en {{c.mmss}}</div>
+<div style="flex: 1"></div>
+<button style="height: 38px; border: 0; border-radius: 19px; background: {{c.inverseSurface}}; color: {{c.inverseOnSurface}}; font: 700 14px 'Google Sans Flex','Roboto Flex',sans-serif">Copiar</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"paleta":{"editor":"enum","options":["lavanda","azul","verde","ambar"],"default":"ambar"},"oscuro":{"editor":"boolean","default":false},"$preview":{"width":412,"height":400}}'>
+const P = {
+lavanda: { d: ['#211f26','#d0bcff','#381e72','#e6e0e9','#cac4d0','#938f99','#e6e0e9','#322f35','#141218'], l: ['#f3edf7','#6750a4','#ffffff','#1d1b20','#49454f','#79747e','#322f35','#f5eff7','#e7def0'] },
+azul: { d: ['#1d2024','#a8c7fa','#062e6f','#e2e2e9','#c4c6d0','#8e9099','#e2e2e9','#2e3036','#111318'], l: ['#ededf4','#415f91','#ffffff','#191c20','#44474e','#74777f','#2e3036','#f0f0f7','#dde3ee'] },
+verde: { d: ['#1c201c','#95d5b2','#003824','#e0e3de','#c0c9c1','#8a938c','#e0e3de','#2d312d','#101410'], l: ['#ebefe9','#2e6b4f','#ffffff','#181d19','#404943','#707973','#2d312d','#eff2ec','#dbe6dc'] },
+ambar: { d: ['#231f1a','#ffb86f','#4a2800','#ece0d7','#d5c3b5','#9d8e81','#ece0d7','#382f28','#18120c'], l: ['#f8ece3','#8a5100','#ffffff','#211a14','#51453a','#837468','#382f28','#fceee5','#f0dfd0'] },
+};
+const K = ['surf','primary','onPrimary','onSurface','onSurfaceVariant','outline','inverseSurface','inverseOnSurface','wall'];
+const a = (h, o) => 'rgba(' + [1,3,5].map(i => parseInt(h.slice(i, i + 2), 16)).join(',') + ',' + o + ')';
+class Component extends DCLogic {
+renderVals() {
+const p = P[this.props.paleta ?? 'ambar'] || P.lavanda;
+const dark = this.props.oscuro ?? false;
+const c = {}; (dark ? p.d : p.l).forEach((v, i) => { c[K[i]] = v; });
+c.surfA = a(c.surf, dark ? 0.78 : 0.82);
+c.blob = a(c.primary, dark ? 0.55 : 0.5);
+c.line = a(c.onSurface, 0.09);
+c.track = a(c.onSurface, 0.12);
+c.tint = a(c.primary, 0.14);
+c.bubble = a(c.onSurface, 0.06);
+c.outline = a(c.onSurface, dark ? 0.3 : 0.24);
+c.w1 = a(c.primary, dark ? 0.35 : 0.4);
+c.w2 = a(c.onSurfaceVariant, dark ? 0.2 : 0.18);
+if (!this.tk) this.tk = setInterval(() => this.forceUpdate(), 1000);
+const left = 272 - (Math.floor(Date.now() / 1000) % 273);
+c.mmss = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+c.pct = Math.round(left / 360 * 100);
+return { c };
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>M3 Expressive · 2×2</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wdth,wght@6..144,25..151,400..900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400;8..144,600;8..144,700;8..144,800&display=swap">
+<style>
+body{margin:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin{animation:spin 24s linear infinite}
+.stage{height:100%;display:flex;flex-direction:column;transition:opacity .35s cubic-bezier(.3,0,.8,.15),transform .35s cubic-bezier(.3,0,.8,.15)}
+.stage.out{opacity:0;transform:scale(.9)}
+.st{height:100%;display:flex;flex-direction:column}
+.st>*{animation:pop .65s cubic-bezier(.34,1.45,.64,1) both}
+.st>*:nth-child(2){animation-delay:.06s}.st>*:nth-child(3){animation-delay:.12s}.st>*:nth-child(4){animation-delay:.18s}.st>*:nth-child(n+5){animation-delay:.24s}
+@keyframes pop{from{opacity:0;transform:translateY(16px) scale(.94)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){.spin,.st>*{animation:none}.stage{transition:none}}
+</style>
+</helmet>
+<div style="width: 412px; height: 400px; position: relative; overflow: hidden; background: {{c.wall}}; font-family: 'Google Sans Flex', 'Roboto Flex', system-ui, sans-serif">
+<div aria-hidden="true" style="position: absolute; width: 380px; height: 380px; left: -150px; top: -70px; border-radius: 50%; background: {{c.w1}}"></div>
+<div aria-hidden="true" style="position: absolute; width: 320px; height: 320px; right: -140px; bottom: -60px; border-radius: 44%; background: {{c.w2}}; transform: rotate(18deg)"></div>
+<div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 16px">
+<div style="width: 182px; height: 182px; box-sizing: border-box; border-radius: 28px; background: {{c.surf}}; color: {{c.onSurface}}; display: flex; flex-direction: column; align-items: center; justify-content: center">
+<div style="position: relative; width: 124px; height: 124px">
+<svg width="124" height="124" viewBox="0 0 100 100" role="img" aria-label="2 de 5 hechas"><circle cx="50" cy="50" r="40" fill="none" stroke="{{c.track}}" stroke-width="7"></circle><path d="M50.0 10.0 L51.3 9.0 L52.6 8.2 L54.0 7.9 L55.3 8.0 L56.6 8.6 L57.7 9.6 L58.8 10.8 L59.7 12.1 L60.7 13.3 L61.7 14.1 L62.7 14.6 L64.0 14.7 L65.4 14.5 L66.9 14.1 L68.5 13.7 L70.1 13.5 L71.5 13.6 L72.7 14.2 L73.7 15.2 L74.3 16.5 L74.8 18.0 L75.1 19.6 L75.4 21.1 L75.9 22.4 L76.6 23.4 L77.6 24.1 L78.9 24.6 L80.4 24.9 L82.0 25.2 L83.5 25.7 L84.8 26.3 L85.8 27.3 L86.4 28.5 L86.5 29.9 L86.3 31.5 L85.9 33.1 L85.5 34.6 L85.3 36.0 L85.4 37.3 L85.9 38.3 L86.7 39.3 L87.9 40.3 L89.2 41.2 L90.4 42.3 L91.4 43.4 L92.0 44.7 L92.1 46.0 L91.8 47.4 L91.0 48.7 L90.0 50.0 L89.0 51.2 L88.1 52.4 L87.5 53.5 L87.3 54.7 L87.6 56.0 L88.2 57.3 L88.9 58.7 L89.6 60.2 L90.1 61.6 L90.2 63.1 L89.9 64.4 L89.1 65.5 L87.9 66.4 L86.5 67.2 L85.0 67.8 L83.6 68.5 L82.5 69.2 L81.8 70.1 L81.3 71.3 L81.2 72.7 L81.3 74.2 L81.3 75.9 L81.2 77.5 L80.7 78.9 L80.0 80.0 L78.9 80.7 L77.5 81.2 L75.9 81.3 L74.2 81.3 L72.7 81.2" fill="none" stroke="{{c.primary}}" stroke-width="7" stroke-linecap="round"></path></svg>
+<div style="position: absolute; inset: 0; display: grid; place-items: center"><div style="position: relative; width: 74px; height: 74px; flex: none"><svg class="spin" width="74" height="74" viewBox="0 0 60 60" aria-hidden="true" style="position: absolute; inset: 0"><path d="M58.4 30.0 L58.2 31.2 L57.6 32.4 L56.7 33.5 L55.6 34.5 L54.5 35.4 L53.5 36.3 L52.7 37.2 L52.2 38.1 L52.0 39.1 L52.0 40.3 L52.2 41.6 L52.5 43.0 L52.7 44.5 L52.7 45.9 L52.4 47.2 L51.8 48.3 L50.8 49.1 L49.6 49.6 L48.2 49.8 L46.7 49.9 L45.3 49.9 L43.9 49.9 L42.8 50.1 L41.8 50.4 L41.0 51.1 L40.3 52.0 L39.6 53.2 L38.9 54.4 L38.1 55.7 L37.2 56.8 L36.1 57.5 L34.9 58.0 L33.7 58.0 L32.4 57.6 L31.2 56.9 L30.0 56.0 L28.9 55.1 L27.9 54.2 L26.9 53.6 L25.9 53.2 L24.9 53.2 L23.7 53.5 L22.5 53.9 L21.1 54.4 L19.7 54.9 L18.3 55.1 L17.0 55.0 L15.8 54.6 L14.8 53.8 L14.1 52.7 L13.6 51.4 L13.3 49.9 L13.1 48.5 L12.8 47.2 L12.5 46.1 L11.9 45.2 L11.1 44.5 L10.1 43.9 L8.8 43.5 L7.5 43.0 L6.1 42.4 L4.9 41.7 L3.9 40.8 L3.3 39.7 L3.1 38.5 L3.2 37.2 L3.7 35.8 L4.4 34.5 L5.1 33.3 L5.8 32.1 L6.2 31.0 L6.4 30.0 L6.2 29.0 L5.8 27.9 L5.1 26.7 L4.4 25.5 L3.7 24.2 L3.2 22.8 L3.1 21.5 L3.3 20.3 L3.9 19.2 L4.9 18.3 L6.1 17.6 L7.5 17.0 L8.8 16.5 L10.1 16.1 L11.1 15.5 L11.9 14.8 L12.5 13.9 L12.8 12.8 L13.1 11.5 L13.3 10.1 L13.6 8.6 L14.1 7.3 L14.8 6.2 L15.8 5.4 L17.0 5.0 L18.3 4.9 L19.7 5.1 L21.1 5.6 L22.5 6.1 L23.7 6.5 L24.9 6.8 L25.9 6.8 L26.9 6.4 L27.9 5.8 L28.9 4.9 L30.0 4.0 L31.2 3.1 L32.4 2.4 L33.7 2.0 L34.9 2.0 L36.1 2.5 L37.2 3.2 L38.1 4.3 L38.9 5.6 L39.6 6.8 L40.3 8.0 L41.0 8.9 L41.8 9.6 L42.8 9.9 L43.9 10.1 L45.3 10.1 L46.7 10.1 L48.2 10.2 L49.6 10.4 L50.8 10.9 L51.8 11.7 L52.4 12.8 L52.7 14.1 L52.7 15.5 L52.5 17.0 L52.2 18.4 L52.0 19.7 L52.0 20.9 L52.2 21.9 L52.7 22.8 L53.5 23.7 L54.5 24.6 L55.6 25.5 L56.7 26.5 L57.6 27.6 L58.2 28.8 L58.4 30.0Z" fill="{{c.pC}}"></path></svg><div style="position: absolute; inset: 0; display: grid; place-items: center"><div style="text-align: center; line-height: 1; color: {{c.onPC}}"><div style="font-size: 26px; font-weight: 800; font-variation-settings: 'wdth' 110">2/5</div></div></div></div></div>
+</div>
+<div style="font-size: 13px; font-weight: 600; margin-top: 8px; color: {{c.onSurfaceVariant}}">Siguiente · 17:30</div>
+</div>
+<div style="width: 182px; height: 182px; box-sizing: border-box; border-radius: 28px; background: {{c.pC}}; color: {{c.onPC}}; padding: 14px; display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; gap: 8px"><div style="position: relative; width: 32px; height: 32px; flex: none"><svg class="spin" width="32" height="32" viewBox="0 0 60 60" aria-hidden="true" style="position: absolute; inset: 0"><path d="M59.0 30.0 L58.9 31.3 L58.6 32.5 L58.1 33.7 L57.4 34.8 L56.6 35.9 L55.6 36.9 L54.5 37.7 L53.4 38.5 L52.2 39.2 L51.0 39.8 L49.8 40.3 L48.6 40.8 L47.5 41.2 L46.5 41.6 L45.6 42.0 L44.8 42.4 L44.1 42.9 L43.4 43.4 L42.9 44.1 L42.4 44.8 L42.0 45.6 L41.6 46.5 L41.2 47.5 L40.8 48.6 L40.3 49.8 L39.8 51.0 L39.2 52.2 L38.5 53.4 L37.7 54.5 L36.9 55.6 L35.9 56.6 L34.8 57.4 L33.7 58.1 L32.5 58.6 L31.3 58.9 L30.0 59.0 L28.7 58.9 L27.5 58.6 L26.3 58.1 L25.2 57.4 L24.1 56.6 L23.1 55.6 L22.3 54.5 L21.5 53.4 L20.8 52.2 L20.2 51.0 L19.7 49.8 L19.3 48.6 L18.8 47.5 L18.4 46.5 L18.0 45.6 L17.6 44.8 L17.1 44.1 L16.6 43.4 L15.9 42.9 L15.2 42.4 L14.4 42.0 L13.5 41.6 L12.5 41.2 L11.4 40.8 L10.2 40.3 L9.0 39.8 L7.8 39.2 L6.6 38.5 L5.5 37.7 L4.4 36.9 L3.4 35.9 L2.6 34.8 L1.9 33.7 L1.4 32.5 L1.1 31.3 L1.0 30.0 L1.1 28.7 L1.4 27.5 L1.9 26.3 L2.6 25.2 L3.4 24.1 L4.4 23.1 L5.5 22.3 L6.6 21.5 L7.8 20.8 L9.0 20.2 L10.2 19.7 L11.4 19.3 L12.5 18.8 L13.5 18.4 L14.4 18.0 L15.2 17.6 L15.9 17.1 L16.6 16.6 L17.1 15.9 L17.6 15.2 L18.0 14.4 L18.4 13.5 L18.8 12.5 L19.2 11.4 L19.7 10.2 L20.2 9.0 L20.8 7.8 L21.5 6.6 L22.3 5.5 L23.1 4.4 L24.1 3.4 L25.2 2.6 L26.3 1.9 L27.5 1.4 L28.7 1.1 L30.0 1.0 L31.3 1.1 L32.5 1.4 L33.7 1.9 L34.8 2.6 L35.9 3.4 L36.9 4.4 L37.7 5.5 L38.5 6.6 L39.2 7.8 L39.8 9.0 L40.3 10.2 L40.7 11.4 L41.2 12.5 L41.6 13.5 L42.0 14.4 L42.4 15.2 L42.9 15.9 L43.4 16.6 L44.1 17.1 L44.8 17.6 L45.6 18.0 L46.5 18.4 L47.5 18.8 L48.6 19.3 L49.8 19.7 L51.0 20.2 L52.2 20.8 L53.4 21.5 L54.5 22.3 L55.6 23.1 L56.6 24.1 L57.4 25.2 L58.1 26.3 L58.6 27.5 L58.9 28.7 L59.0 30.0Z" fill="{{c.tC}}"></path></svg><div style="position: absolute; inset: 0; display: grid; place-items: center"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="4" fill="none" stroke="{{c.onTC}}" stroke-width="2.2"></circle><path d="M12 12h9M18 12v3M21 12v2" stroke="{{c.onTC}}" stroke-width="2.2" stroke-linecap="round"></path></svg></div></div><div style="font-size: 13px; font-weight: 600">Gmail</div><div style="flex: 1"></div><div style="font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums">4:32</div></div>
+<div style="font-size: 32px; font-weight: 800; letter-spacing: 1px; margin-top: 12px; line-height: 1; font-variant-numeric: tabular-nums">482 913</div>
+<div style="flex: 1"></div>
+<button style="height: 44px; border: 0; border-radius: 22px; background: {{c.primary}}; color: {{c.onPrimary}}; font: 600 15px 'Google Sans Flex','Roboto Flex',sans-serif; display: flex; align-items: center; justify-content: center; gap: 6px"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="3" fill="none" stroke="{{c.onPrimary}}" stroke-width="2.2"></rect><path d="M16 5.5A2.5 2.5 0 0013.5 3H6a3 3 0 00-3 3v7.5A2.5 2.5 0 005.5 16" fill="none" stroke="{{c.onPrimary}}" stroke-width="2.2"></path></svg>Copiar</button>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"paleta":{"editor":"enum","options":["lavanda","azul","verde","ambar"],"default":"azul"},"oscuro":{"editor":"boolean","default":true},"$preview":{"width":412,"height":400}}'>
+const P = {
+lavanda: { d: ['#211f26','#d0bcff','#381e72','#e6e0e9','#cac4d0','#4f378b','#eaddff','#4a4458','#e8def8','#633b48','#ffd8e4','#2b2930','#141218','#6b3fd4'], l: ['#f3edf7','#6750a4','#ffffff','#1d1b20','#49454f','#eaddff','#21005d','#e8def8','#1d192b','#ffd8e4','#31111d','#ece6f0','#e7def0','#b9a2f0'] },
+azul: { d: ['#1d2024','#a8c7fa','#062e6f','#e2e2e9','#c4c6d0','#284777','#d6e3ff','#3e4759','#dae2f9','#573e5c','#fad8fd','#282a2f','#111318','#2d5bd1'], l: ['#ededf4','#415f91','#ffffff','#191c20','#44474e','#d6e3ff','#001b3e','#dae2f9','#131c2b','#fad8fd','#28132e','#e7e8ee','#dde3ee','#a9c4f5'] },
+verde: { d: ['#1c201c','#95d5b2','#003824','#e0e3de','#c0c9c1','#125138','#b1f1ce','#344b3f','#cfe9d9','#234c59','#c0e9fa','#262b27','#101410','#2e8b60'], l: ['#ebefe9','#2e6b4f','#ffffff','#181d19','#404943','#b1f1ce','#002114','#cfe9d9','#0b1f15','#c0e9fa','#001f28','#e5eae4','#dbe6dc','#9fd8b9'] },
+ambar: { d: ['#231f1a','#ffb86f','#4a2800','#ece0d7','#d5c3b5','#693c00','#ffdcbd','#574334','#fbdcc4','#444b00','#dfea8a','#2e2924','#18120c','#c77a16'], l: ['#f8ece3','#8a5100','#ffffff','#211a14','#51453a','#ffdcbd','#2c1600','#fbdcc4','#2a1709','#dfea8a','#1a1d00','#f2e6dd','#f0dfd0','#f2c28c'] },
+};
+const K = ['surf','primary','onPrimary','onSurface','onSurfaceVariant','pC','onPC','sC','onSC','tC','onTC','sCH','wall','wallAccent'];
+const a = (h, o) => 'rgba(' + [1,3,5].map(i => parseInt(h.slice(i, i + 2), 16)).join(',') + ',' + o + ')';
+const colors = (p, dark) => { const c = {}; (dark ? p.d : p.l).forEach((v, i) => { c[K[i]] = v; }); c.track = a(c.primary, 0.25); c.w1 = c.wallAccent; c.w2 = a(c.primary, 0.3); return c; };
+class Component extends DCLogic {
+renderVals() { return { c: colors(P[this.props.paleta ?? 'azul'] || P.azul, this.props.oscuro ?? true) }; }
+}
+</script>
+</body>
+</html>

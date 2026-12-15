@@ -67,6 +67,33 @@ Con el servicio **AppNotis · planes en pantalla** activo (Ajustes > Accesibilid
 - Si el servicio está apagado o el móvil está bloqueado, se usa la notificación de siempre.
 - La notificación y la pantalla comparten la clave de "ya visto" (solo el texto), así que el mismo mensaje no se propone dos veces.
 
+## Widget inteligente (en desarrollo)
+
+Un widget de pantalla de inicio que sustituye al Now Brief de Google: en cada momento enseña **lo único que necesitas saber** y deja fuera el ruido. Solo aparece en la pantalla de inicio, nunca en la de bloqueo, y usa siempre los colores del sistema (Material You).
+
+**Dos widgets:**
+
+- **Widget inteligente (4×3, redimensionable).** Cambia de contenido según lo que más importe ahora mismo, de más a menos urgente:
+
+  | Estado | Cuándo | Qué enseña |
+  |---|---|---|
+  | **Código urgente** | Llega un código de verificación | El código en grande, cuánto falta para que caduque y un botón para copiarlo |
+  | **Mención** | Te mencionan con @ en WhatsApp o llega algo que la IA considera vital | El mensaje, el plan que detecta y botones para guardarlo o abrir el chat |
+  | **Al despertar** | Primer desbloqueo de la mañana | «Mientras dormías»: lo importante que llegó por la noche y tu primera tarea |
+  | **Lo siguiente** | Hay tareas pendientes hoy | La tarea que toca, cuándo y dónde, una pista útil sacada de tus avisos y lo que viene después |
+  | **Día cerrado** | No queda nada hoy | Lo de mañana y los planes que quedan por revisar |
+
+  Al cambiar de contenido, lo anterior se desvanece y lo nuevo se recompone por partes.
+
+- **Progreso (2×2).** Un anillo con las tareas hechas hoy (por ejemplo `2/5`) y la hora de la siguiente.
+
+**Dos estilos a elegir.** El estilo del widget se podrá cambiar en Ajustes de la app:
+
+- **Refinado:** cristal translúcido, un único color de acento, botón principal en píldora de alto contraste y un desenfoque de color que se mueve despacio.
+- **Material 3 Expressive:** como un widget de Google en un Pixel: superficies sólidas, bloques de color tonal, formas Expressive (galleta, trébol) que giran despacio y animaciones con rebote.
+
+El diseño completo, con vistas previas que se abren en el navegador, está en [`docs/widget/`](docs/widget/). El encargo para programarlo es [`docs/widget/README.md`](docs/widget/README.md).
+
 ## Compilar e instalar
 
 Requisitos: Android Studio (JDK incluido), Android SDK con plataforma 37.2 (Gradle la descarga sola) y un Pixel con Gemini Nano.
@@ -95,6 +122,7 @@ app/src/main/java/com/appnotis/agenda/
   notify/    Canales, alarmas exactas, receivers, LiveProgress
   ui/        Tema Gemini (aurora, bordes con brillo, cristal), pantallas
   MainActivity, QuickConfirmActivity
+docs/widget/  Diseño del widget: especificación, vistas previas de los dos estilos y formas
 ```
 
 Los datos viven en `files/agenda.json`, dentro del almacenamiento privado de la app.
