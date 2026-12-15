@@ -13,6 +13,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +70,7 @@ import com.appnotis.agenda.ui.components.GlassCard
 import com.appnotis.agenda.ui.components.Pill
 import com.appnotis.agenda.ui.components.Sparkle
 import com.appnotis.agenda.ui.components.geminiGlow
+import com.appnotis.agenda.ui.components.softShadow
 import com.appnotis.agenda.ui.components.frosted
 import com.appnotis.agenda.ui.theme.Nx
 
@@ -79,6 +82,7 @@ fun ComposerPill(modifier: Modifier = Modifier, onClick: () -> Unit) {
         modifier
             .fillMaxWidth()
             .geminiGlow(corner = 28.dp, glow = 8.dp, width = 1.2.dp, speedMs = 5000, alpha = 0.9f)
+            .softShadow(shape)
             .clip(shape)
             .frosted(shape)
             .border(1.dp, Nx.RimTop, shape)
@@ -236,10 +240,17 @@ fun ComposerOverlay(
                     .fillMaxWidth()
                     .padding(bottom = 12.dp)
                     .geminiGlow(corner = 28.dp, glow = 10.dp, speedMs = if (state is ComposerState.Thinking) 1500 else 5000)
+                    .softShadow(shape)
                     .clip(shape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    .background(Nx.Card)
+                    .border(1.dp, Nx.RimTop, shape),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val ready = text.isNotBlank() && state !is ComposerState.Thinking
+                // El botón cambia de color según haya algo que enviar (gris tenue -> color de acento).
+                val sendBg by androidx.compose.animation.animateColorAsState(if (ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh, androidx.compose.animation.core.spring(stiffness = 500f), label = "sendBg")
+                val sendFg by androidx.compose.animation.animateColorAsState(if (ready) MaterialTheme.colorScheme.onPrimary else Nx.TextFaint, label = "sendFg")
+                val sendScale by androidx.compose.animation.core.animateFloatAsState(if (ready) 1f else 0.88f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f), label = "sendScale")
                 TextField(
                     value = text,
                     onValueChange = { v ->
@@ -256,8 +267,17 @@ fun ComposerOverlay(
                         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, cursorColor = Nx.SoftBlue,
                     ),
                 )
-                IconButton(onClick = { onUnderstand(text, Origin.MANUAL) }, enabled = text.isNotBlank() && state !is ComposerState.Thinking) {
-                    Icon(Icons.AutoMirrored.Outlined.Send, "Entender", tint = if (text.isNotBlank()) Nx.SoftBlue else Nx.TextFaint)
+                Box(
+                    Modifier
+                        .padding(end = 8.dp)
+                        .size(44.dp)
+                        .graphicsLayer { scaleX = sendScale; scaleY = sendScale }
+                        .clip(CircleShape)
+                        .background(sendBg)
+                        .clickable(enabled = ready) { onUnderstand(text, Origin.MANUAL) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.AutoMirrored.Outlined.Send, "Entender", tint = sendFg, modifier = Modifier.size(20.dp))
                 }
             }
         }

@@ -79,6 +79,7 @@ import com.appnotis.agenda.ui.fullScreenSettings
 import com.appnotis.agenda.ui.components.AuroraBackground
 import com.appnotis.agenda.ui.components.frostSource
 import com.appnotis.agenda.ui.components.frosted
+import com.appnotis.agenda.ui.components.softShadow
 import com.appnotis.agenda.ui.components.Sparkle
 import com.appnotis.agenda.ui.screens.CaptureSheet
 import com.appnotis.agenda.ui.screens.CapturesScreen
@@ -348,7 +349,7 @@ private fun GlassNavBar(selected: String, badge: Int, items: List<NavItem>, onSe
     // Barra plana (Material 3 Expressive): la pestaña activa se abre en una píldora con su nombre.
     val cs = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        Modifier.fillMaxWidth().softShadow(RoundedCornerShape(32.dp)).clip(RoundedCornerShape(32.dp)).background(Nx.Card).padding(6.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -361,7 +362,7 @@ private fun GlassNavBar(selected: String, badge: Int, items: List<NavItem>, onSe
                     .background(pill)
                     .clickable { onSelect(item.key) }
                     .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f))
-                    .padding(horizontal = if (sel) 20.dp else 18.dp, vertical = 14.dp),
+                    .padding(horizontal = if (sel) 20.dp else 18.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BadgedBox(badge = {

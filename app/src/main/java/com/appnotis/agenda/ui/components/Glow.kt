@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -175,6 +177,7 @@ fun GlassCard(
     val rim = Nx.RimTop
     Column(
         modifier
+            .softShadow(shape)
             .clip(shape)
             .background(base)
             .background(fill)
@@ -248,4 +251,44 @@ fun Pill(modifier: Modifier = Modifier, color: Color = Nx.SoftBlue, filled: Bool
             .background(if (filled) color else MaterialTheme.colorScheme.secondaryContainer)
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) { content() }
+}
+
+/** Sombra suave y difusa (como las tarjetas de la app de Claude). En oscuro, casi nada. */
+fun Modifier.softShadow(shape: Shape, elevation: Dp = 6.dp): Modifier = composed {
+    val dark = Nx.isDark
+    this.shadow(
+        elevation = if (dark) elevation / 3 else elevation,
+        shape = shape,
+        clip = false,
+        ambientColor = Color.Black.copy(alpha = if (dark) 0.3f else 0.06f),
+        spotColor = Color.Black.copy(alpha = if (dark) 0.3f else 0.10f),
+    )
+}
+
+/** Lo que va dentro de un grupo de burbujas: cada [item] es una burbuja. */
+class BubbleScope {
+    internal val items = mutableListOf<Pair<Dp, @Composable ColumnScope.() -> Unit>>()
+    fun item(padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) { items += padding to content }
+}
+
+/**
+ * Lista en burbujas separadas (Material 3 Expressive): cada opción en su propia burbuja,
+ * con poco hueco entre ellas; las esquinas de fuera muy redondas y las de dentro más cerradas.
+ */
+@Composable
+fun Bubbles(modifier: Modifier = Modifier, build: BubbleScope.() -> Unit) {
+    val items = BubbleScope().apply(build).items
+    Column(modifier.fillMaxWidth(), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+        items.forEachIndexed { i, (pad, content) ->
+            val big = 24.dp; val small = 8.dp
+            val shape = RoundedCornerShape(
+                topStart = if (i == 0) big else small, topEnd = if (i == 0) big else small,
+                bottomStart = if (i == items.lastIndex) big else small, bottomEnd = if (i == items.lastIndex) big else small,
+            )
+            Column(
+                Modifier.fillMaxWidth().softShadow(shape, 3.dp).clip(shape).background(Nx.Card).padding(pad),
+                content = content,
+            )
+        }
+    }
 }
