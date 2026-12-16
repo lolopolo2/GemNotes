@@ -56,6 +56,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.drawscope.clipRect
 import com.appnotis.agenda.ui.theme.Nx
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -75,7 +76,7 @@ private const val WORD = "GemNotes"
 fun GemNotesTitle(modifier: Modifier = Modifier) {
     Wordmark(
         style = MaterialTheme.typography.displaySmall,
-        drawG = { 1f }, drawRest = { 1f }, fillG = { 1f }, fillRest = { 1f }, glow = { 0.35f }, star = { 0f },
+        drawG = { 1f }, fillG = { 1f }, glow = { 0.35f }, star = { 0f }, letter = { 1f },
         modifier = modifier
             .onGloballyPositioned { GemIntro.target = it.boundsInRoot() }
             .graphicsLayer { alpha = if (GemIntro.running) 0f else 1f },
@@ -83,18 +84,18 @@ fun GemNotesTitle(modifier: Modifier = Modifier) {
 }
 
 /**
- * Presentación al abrir la app: una estrellita (el destello de Gemini) dibuja a mano la G con un
- * trazo fino, luego salta de letra en letra dibujando el resto del nombre, todo se rellena y el
- * nombre vuela a su sitio en la cabecera mientras aparece la app. Un toque la salta.
+ * Presentación al abrir la app: una estrellita (el destello de Gemini) dibuja a mano la G, la G se
+ * enciende con el color del tema y de su boca salen las letras de «emNotes» en orden: la «e» sale de
+ * la G, la «m» de detrás de la «e», y así hasta la «s». Después el nombre vuela a su sitio en la
+ * cabecera. Un toque la salta.
  */
 @Composable
 fun GemIntroOverlay(onDone: () -> Unit) {
     val drawG = remember { Animatable(0f) }
-    val drawRest = remember { Animatable(0f) }
     val fillG = remember { Animatable(0f) }
-    val fillRest = remember { Animatable(0f) }
     val glow = remember { Animatable(0f) }
     val star = remember { Animatable(0f) }
+    val letters = remember { List(WORD.length - 1) { Animatable(0f) } }
     val fly = remember { Animatable(0f) }
     val veil = remember { Animatable(1f) }
     var finished by remember { mutableStateOf(false) }
@@ -111,15 +112,14 @@ fun GemIntroOverlay(onDone: () -> Unit) {
         delay(200)
         star.animateTo(1f, tween(240))
         // La estrella dibuja la G…
-        drawG.animateTo(1f, tween(1100, easing = CubicBezierEasing(0.45f, 0f, 0.3f, 1f)))
-        // …la G se enciende mientras la estrella sigue con el resto, letra a letra.
-        launch { fillG.animateTo(1f, tween(450)) }
-        launch { glow.animateTo(1f, tween(300)); glow.animateTo(0.35f, tween(1200)) }
-        drawRest.animateTo(1f, tween(1900, easing = CubicBezierEasing(0.3f, 0f, 0.4f, 1f)))
-        // Se rellena todo y la estrella se apaga.
-        launch { star.animateTo(0f, tween(380)) }
-        fillRest.animateTo(1f, tween(450))
-        delay(450)
+        drawG.animateTo(1f, tween(1150, easing = CubicBezierEasing(0.45f, 0f, 0.3f, 1f)))
+        // …la G se enciende y la estrella se apaga…
+        launch { star.animateTo(0f, tween(350)) }
+        launch { glow.animateTo(1f, tween(300)); glow.animateTo(0.35f, tween(1400)) }
+        fillG.animateTo(1f, tween(380))
+        // …y de la G salen las letras, una detrás de otra.
+        letters.forEachIndexed { i, a -> launch { delay(i * 95L); a.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 190f)) } }
+        delay(letters.size * 95L + 750)
         // El nombre vuela a la cabecera mientras se descubre la app.
         launch { veil.animateTo(0f, tween(600, delayMillis = 380)) }
         fly.animateTo(1f, tween(1000, easing = CubicBezierEasing(0.5f, 0f, 0.2f, 1f)))
@@ -138,8 +138,7 @@ fun GemIntroOverlay(onDone: () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Wordmark(
             style = big,
-            drawG = { drawG.value }, drawRest = { drawRest.value }, fillG = { fillG.value }, fillRest = { fillRest.value },
-            glow = { glow.value }, star = { star.value },
+            drawG = { drawG.value }, fillG = { fillG.value }, glow = { glow.value }, star = { star.value }, letter = { letters[it].value },
             modifier = Modifier
                 .onPlaced { if (me == null) me = it.boundsInRoot() }
                 .graphicsLayer {
@@ -158,7 +157,7 @@ fun GemIntroOverlay(onDone: () -> Unit) {
     }
 }
 
-/** Un tramo del recorrido de la estrella: un trazo de letra (se dibuja) o un salto entre letras (no). */
+/** Un tramo del recorrido de la estrella: un trazo de la letra (se dibuja) o un salto entre trazos (no). */
 private class Leg(val pm: android.graphics.PathMeasure?, val from: Offset, val to: Offset, val length: Float)
 
 /** Recorrido de la estrella por unos contornos, saltando del final de uno al principio del siguiente. */
@@ -178,7 +177,6 @@ private class Route(path: android.graphics.Path) {
             val m = android.graphics.PathMeasure(c, false)
             m.getPosTan(0f, pos, null); val start = Offset(pos[0], pos[1])
             m.getPosTan(len, pos, null); val end = Offset(pos[0], pos[1])
-            // El salto cuenta menos que su distancia: la estrella vuela rápido de una letra a otra.
             last?.let { legs += Leg(null, it, start, (start - it).getDistance() * 0.5f) }
             legs += Leg(m, start, end, len)
             last = end
@@ -207,20 +205,33 @@ private class Route(path: android.graphics.Path) {
     }
 }
 
+/** Una letra de «emNotes»: su forma ya colocada en su sitio final, su centro y sus bordes. */
+private class Letter(val path: Path, val center: Offset, val left: Float, val right: Float)
+
+private class WordShape(
+    val g: android.graphics.Path,
+    val gPath: Path,
+    val gRoute: Route,
+    val letters: List<Letter>,
+    /** Por dónde salen las letras: la boca de la G (pasado su centro, hacia la derecha). */
+    val mouth: Float,
+    val width: Float,
+)
+
 /**
  * El nombre dibujado a partir del contorno real de sus letras (la misma fuente que el resto de la
- * app): la G con el color del tema y «emNotes» con el color del texto. Mientras se dibuja, una
- * estrellita va en la punta del trazo.
+ * app): la G con el color del tema y «emNotes» con el color del texto. [letter] (0..1 por letra)
+ * las saca en cadena: la primera sale de la boca de la G y cada una de detrás de la anterior, recortada
+ * por ella, así que nunca se cruzan.
  */
 @Composable
 private fun Wordmark(
     style: TextStyle,
     drawG: () -> Float,
-    drawRest: () -> Float,
     fillG: () -> Float,
-    fillRest: () -> Float,
     glow: () -> Float,
     star: () -> Float,
+    letter: (Int) -> Float,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -245,9 +256,14 @@ private fun Wordmark(
         }
         val base = layout.firstBaseline
         val g = android.graphics.Path().also { paint.getTextPath(WORD, 0, 1, 0f, base, it) }
-        val rest = android.graphics.Path().also { paint.getTextPath(WORD, 1, WORD.length, paint.measureText(WORD, 0, 1), base, it) }
-        val width = paint.measureText(WORD)
-        WordShape(g, g.asComposePath(), Route(g), rest, rest.asComposePath(), Route(rest), width)
+        val gBounds = android.graphics.RectF().also { g.computeBounds(it, true) }
+        val letters = (1 until WORD.length).map { i ->
+            val x = paint.measureText(WORD, 0, i)
+            val p = android.graphics.Path().also { paint.getTextPath(WORD, i, i + 1, x, base, it) }
+            val b = android.graphics.RectF().also { p.computeBounds(it, true) }
+            Letter(p.asComposePath(), Offset(b.centerX(), b.centerY()), b.left, b.right)
+        }
+        WordShape(g, g.asComposePath(), Route(g), letters, gBounds.left + gBounds.width() * 0.62f, paint.measureText(WORD))
     }
 
     Canvas(
@@ -256,9 +272,47 @@ private fun Wordmark(
             .size(with(density) { shape.width.toDp() + 4.dp }, with(density) { layout.size.height.toDp() }),
     ) {
         val fg = fillG()
-        val fr = fillRest()
         val g = glow()
-        val stroke = Stroke(width = fontPx * 0.03f)
+        // Las letras salen en cadena: la primera de la boca de la G y cada una de detrás de la
+        // anterior (recortada por su borde, así que nunca se cruzan). Se pintan antes que la G.
+        var dx = 0f
+        var gate = shape.mouth
+        var prev: Letter? = null
+        var sum = 0f
+        shape.letters.forEachIndexed { i, l ->
+            val p = letter(i)
+            sum += p.coerceIn(0f, 1f)
+            // De dónde sale: con su borde derecho escondido tras la G o tras la letra anterior.
+            val hidden = (prev?.right ?: shape.mouth) - l.right
+            dx += hidden * (1f - p)
+            // Dónde se recorta: la boca de la G o el borde derecho actual de la anterior (dejando
+            // el pequeño solape que tengan en reposo para no comerse nada al final).
+            val overlap = prev?.let { (it.right - l.left).coerceAtLeast(0f) } ?: 0f
+            val clip = gate - overlap
+            if (p > 0f) {
+                val v = p.coerceIn(0f, 1f)
+                val s = 0.55f + 0.45f * v
+                clipRect(left = clip) {
+                    withTransform({
+                        translate(left = dx)
+                        scale(s, s, l.center)
+                    }) { drawPath(l.path, ink, alpha = v) }
+                }
+            }
+            gate = l.right + dx
+            prev = l
+        }
+        // Un destello en la boca de la G mientras salen las letras.
+        if (shape.letters.isNotEmpty()) {
+            val e = sum / shape.letters.size
+            val burst = kotlin.math.sin(Math.PI * e).toFloat()
+            if (burst > 0.02f) {
+                val c = Offset(shape.mouth, shape.letters.first().center.y)
+                val r = fontPx * 0.5f
+                drawCircle(Brush.radialGradient(listOf(tone.copy(alpha = 0.35f * burst), Color.Transparent), c, r), r, c)
+            }
+        }
+
         // Halo de luz alrededor de la G.
         if (g > 0f && fg > 0f) drawIntoCanvas { canvas ->
             val p = android.graphics.Paint().apply {
@@ -268,48 +322,28 @@ private fun Wordmark(
             }
             canvas.nativeCanvas.drawPath(shape.g, p)
         }
-        // Rellenos.
+        // La G rellena.
         if (fg > 0f) drawPath(shape.gPath, Brush.linearGradient(listOf(tone, toneEnd), Offset.Zero, Offset(size.width * 0.15f, size.height)), alpha = fg)
-        if (fr > 0f) drawPath(shape.restPath, ink, alpha = fr)
-        // Trazos a mano (se apagan al rellenarse).
-        var tip: Offset? = null
+        // El trazo a mano de la G (se apaga al rellenarse) y la estrellita en su punta.
         val dg = drawG()
+        var tip: Offset? = null
         if (dg > 0f && fg < 1f) {
             val (path, t) = shape.gRoute.at(dg)
-            drawPath(path.asComposePath(), tone, alpha = 1f - fg, style = stroke)
-            if (dg < 1f) tip = t
+            drawPath(path.asComposePath(), tone, alpha = 1f - fg, style = Stroke(width = fontPx * 0.03f))
+            tip = if (dg < 1f) t else shape.gRoute.at(1f).second
         }
-        val dr = drawRest()
-        if (dr > 0f && fr < 1f) {
-            val (path, t) = shape.restRoute.at(dr)
-            drawPath(path.asComposePath(), ink, alpha = 1f - fr, style = stroke)
-            if (dr < 1f) tip = t
-        }
-        if (tip == null && dg >= 1f && dr <= 0f) tip = shape.gRoute.at(1f).second
-        // La estrellita en la punta del trazo, girando mientras dibuja.
-        val s = star()
-        val t = tip
-        if (s > 0f && t != null) {
+        val st = star()
+        val at = tip
+        if (st > 0f && at != null) {
             val r = fontPx * 0.17f
-            drawCircle(Brush.radialGradient(listOf(tone.copy(alpha = 0.55f * s), Color.Transparent), t, r * 2.2f), r * 2.2f, t)
-            val turn = (dg + dr) * 300f
-            withTransform({ rotate(turn, t) }) {
-                drawPath(starPath(t, r), tone.copy(alpha = s))
-                drawPath(starPath(t, r * 0.42f), (if (dark) Color.White else lerp(tone, Color.White, 0.75f)).copy(alpha = s))
+            drawCircle(Brush.radialGradient(listOf(tone.copy(alpha = 0.55f * st), Color.Transparent), at, r * 2.2f), r * 2.2f, at)
+            withTransform({ rotate(dg * 300f, at) }) {
+                drawPath(starPath(at, r), tone.copy(alpha = st))
+                drawPath(starPath(at, r * 0.42f), (if (dark) Color.White else lerp(tone, Color.White, 0.75f)).copy(alpha = st))
             }
         }
     }
 }
-
-private class WordShape(
-    val g: android.graphics.Path,
-    val gPath: Path,
-    val gRoute: Route,
-    val rest: android.graphics.Path,
-    val restPath: Path,
-    val restRoute: Route,
-    val width: Float,
-)
 
 /** Estrella de cuatro puntas (como el destello de Gemini) centrada en [c]. */
 private fun starPath(c: Offset, r: Float) = Path().apply {
