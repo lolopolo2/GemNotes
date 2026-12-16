@@ -93,15 +93,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val created = s.drafts.filter { it.title.isNotBlank() }.map { TaskOps.create(ctx, it, s.origin, sourceText = s.text) }
             _composer.value = ComposerState.Saved(created)
-            val first = created.filter { it.remindAt != null }.minByOrNull { it.remindAt!! }
-            toast(
-                when {
-                    created.isEmpty() -> "No había nada que guardar"
-                    first != null -> "Alarma programada para las ${com.appnotis.agenda.data.Fmt.time(first.remindAt!!)}" +
-                        (if (created.size > 1) " · ${created.size} tareas" else "")
-                    else -> if (created.size == 1) "Tarea guardada" else "${created.size} tareas guardadas"
-                }
-            )
+            // Sin aviso al guardar: la tarea entra animada en la lista. Solo se avisa si no había nada.
+            if (created.isEmpty()) toast("No había nada que guardar")
         }
     }
 
@@ -109,13 +102,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Tareas ----
     fun toggleDone(t: Task) = viewModelScope.launch { TaskOps.setDone(ctx, t.id, !t.done) }
-    fun deleteTask(t: Task) = viewModelScope.launch { TaskOps.delete(ctx, t.id); toast("Tarea eliminada") }
+    // Al borrar, la tarea se va de la lista con una animación (sin aviso) y luego se borra de verdad.
+    fun deleteTask(t: Task) = viewModelScope.launch {
+        com.appnotis.agenda.ui.components.TaskMotion.leave(t.id) { TaskOps.delete(ctx, t.id) }
+    }
     fun saveTask(t: Task) = viewModelScope.launch { TaskOps.save(ctx, t.copy(snoozedUntil = null)) }
 
     // ---- Sugerencias ----
     fun accept(id: String, edited: TaskDraft? = null) = viewModelScope.launch {
-        val t = TaskOps.acceptSuggestion(ctx, id, edited = edited)
-        if (t != null) toast(t.remindAt?.let { "Alarma programada para ${com.appnotis.agenda.data.Fmt.dayTime(it)}" } ?: "Añadido a tu agenda")
+        TaskOps.acceptSuggestion(ctx, id, edited = edited)
     }
     fun dismiss(id: String) = viewModelScope.launch { TaskOps.dismissSuggestion(ctx, id) }
 

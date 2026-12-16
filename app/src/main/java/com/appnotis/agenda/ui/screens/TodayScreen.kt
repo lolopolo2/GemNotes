@@ -75,6 +75,7 @@ import com.appnotis.agenda.ui.components.geminiGlow
 import com.appnotis.agenda.ui.components.softShadow
 import com.appnotis.agenda.ui.components.pressScale
 import com.appnotis.agenda.ui.components.enterUp
+import com.appnotis.agenda.ui.components.taskMotion
 import com.appnotis.agenda.ui.theme.Nx
 import java.time.LocalDate
 import java.time.ZoneId
@@ -115,10 +116,38 @@ fun TodayScreen(
 
     ) {
         item {
-            Column(Modifier.padding(top = 12.dp, bottom = 6.dp).enterUp(0)) {
-                Text(Fmt.greeting(), style = MaterialTheme.typography.labelMedium, color = Nx.TextDim)
-                Text("Mi agenda", style = MaterialTheme.typography.displaySmall, color = Nx.Text)
-                Text(Fmt.longDate(), style = MaterialTheme.typography.bodyMedium, color = Nx.TextFaint)
+            // Cabecera: «GemNotes» (la G la dibuja una estrella) y debajo la hora en vivo y la fecha.
+            val clock by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
+                while (true) {
+                    value = System.currentTimeMillis()
+                    kotlinx.coroutines.delay(60_000 - value % 60_000 + 50)
+                }
+            }
+            Column(Modifier.padding(top = 14.dp, bottom = 8.dp)) {
+                com.appnotis.agenda.ui.components.GemNotesTitle()
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.enterUp(0), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Nx.Card)
+                            .border(1.dp, Nx.RimTop, RoundedCornerShape(50))
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                    ) {
+                        androidx.compose.animation.AnimatedContent(
+                            Fmt.time(clock),
+                            transitionSpec = {
+                                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300)) +
+                                    androidx.compose.animation.slideInVertically { it / 2 })
+                                    .togetherWith(androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)) +
+                                        androidx.compose.animation.slideOutVertically { -it / 2 })
+                            },
+                            label = "clock",
+                        ) { t -> Text(t, style = MaterialTheme.typography.titleSmall, color = Nx.Text, fontWeight = FontWeight.SemiBold) }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(Fmt.longDate(), style = MaterialTheme.typography.bodyMedium, color = Nx.TextDim)
+                }
             }
         }
         item {
@@ -217,23 +246,23 @@ fun TodayScreen(
         }
         if (overdue.isNotEmpty()) {
             item { SectionHeader("Atrasadas", Nx.Pink) }
-            items(overdue, key = { it.id }) { TaskRow(it, false, onToggle, onEdit, showDay = true, modifier = Modifier.animateItem()) }
+            items(overdue, key = { it.id }) { TaskRow(it, false, onToggle, onEdit, showDay = true, modifier = Modifier.animateItem(placementSpec = TaskPlacement)) }
         }
         if (todayTasks.isNotEmpty()) {
             item { SectionHeader("Hoy") }
-            items(todayTasks, key = { it.id }) { TaskRow(it, it.id == next?.id, onToggle, onEdit, modifier = Modifier.animateItem()) }
+            items(todayTasks, key = { it.id }) { TaskRow(it, it.id == next?.id, onToggle, onEdit, modifier = Modifier.animateItem(placementSpec = TaskPlacement)) }
         }
         if (tomorrow.isNotEmpty()) {
             item { SectionHeader("Mañana") }
-            items(tomorrow, key = { it.id }) { TaskRow(it, false, onToggle, onEdit, modifier = Modifier.animateItem()) }
+            items(tomorrow, key = { it.id }) { TaskRow(it, false, onToggle, onEdit, modifier = Modifier.animateItem(placementSpec = TaskPlacement)) }
         }
         if (later.isNotEmpty()) {
             item { SectionHeader("Próximamente") }
-            items(later, key = { it.id }) { TaskRow(it, false, onToggle, onEdit, showDay = true, modifier = Modifier.animateItem()) }
+            items(later, key = { it.id }) { TaskRow(it, false, onToggle, onEdit, showDay = true, modifier = Modifier.animateItem(placementSpec = TaskPlacement)) }
         }
         if (undated.isNotEmpty()) {
             item { SectionHeader("Sin fecha") }
-            items(undated, key = { it.id }) { TaskRow(it, false, onToggle, onEdit, modifier = Modifier.animateItem()) }
+            items(undated, key = { it.id }) { TaskRow(it, false, onToggle, onEdit, modifier = Modifier.animateItem(placementSpec = TaskPlacement)) }
         }
         if (doneOther.isNotEmpty()) {
             item {
@@ -247,13 +276,16 @@ fun TodayScreen(
                     Icon(Icons.Outlined.ExpandMore, if (showDone) "Ocultar completadas" else "Ver completadas", tint = Nx.TextFaint, modifier = Modifier.graphicsLayer { rotationZ = turn })
                 }
             }
-            if (showDone) items(doneOther, key = { it.id }) { TaskRow(it, false, onToggle, onEdit, showDay = true, modifier = Modifier.animateItem()) }
+            if (showDone) items(doneOther, key = { it.id }) { TaskRow(it, false, onToggle, onEdit, showDay = true, modifier = Modifier.animateItem(placementSpec = TaskPlacement)) }
         }
         if (state.tasks.isEmpty()) {
             item { EmptyHint() }
         }
     }
 }
+
+/** Cuando una tarea entra o sale, las demás se recolocan con un muelle suave. */
+private val TaskPlacement = spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.85f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)
 
 @Composable
 private fun SectionHeader(text: String, color: Color = Nx.TextFaint) {
@@ -321,6 +353,7 @@ fun TaskRow(task: Task, isNext: Boolean, onToggle: (Task) -> Unit, onEdit: (Task
     val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
         modifier
+            .taskMotion(task.id, task.createdAt)
             .fillMaxWidth()
             .pressScale(press, 0.97f)
             .geminiGlow(active = isNext, corner = 24.dp, glow = 6.dp, width = 1.dp, speedMs = 6000, alpha = 0.8f)
