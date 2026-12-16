@@ -1,7 +1,20 @@
 package com.appnotis.agenda.ui.screens
 
 import android.content.pm.PackageManager
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material3.Icon
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -64,9 +77,13 @@ fun SettingsScreen(
     onTestLive: () -> Unit,
     onTestDetector: (String) -> Unit,
     onDeleteTasks: (Boolean?) -> Unit = {},
+    onPlanHistory: (Boolean) -> Unit = {},
 ) {
     val s = state.settings
     val ctx = LocalContext.current
+    // Solo un grupo abierto a la vez: la pantalla se lee de un vistazo y se abre lo que buscas.
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val toggle: (String) -> Unit = { k -> open = if (open == k) null else k }
     LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Ajustes", style = MaterialTheme.typography.displaySmall, color = Nx.Text, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
@@ -99,14 +116,20 @@ fun SettingsScreen(
             }
         }
         // ---- Permisos ----
-        item { Header("Permisos") }
-        item {
-            Text(
-                "Toca uno para abrir su ajuste de Android y activarlo o quitarlo.",
-                style = MaterialTheme.typography.bodySmall, color = Nx.TextDim,
-                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
-            )
-            Bubbles {
+        item(key = "perms") {
+            val shown = listOfNotNull(perms.listener, perms.accessibility, perms.post, perms.promoted.takeIf { s.liveEnabled }, perms.exact, perms.media.takeIf { s.screenshotsEnabled }, perms.fullScreen)
+            val ok = shown.count { it }
+            Group(
+                "perms", open, toggle, Icons.Outlined.Shield, if (ok == shown.size) Nx.Green else Nx.Amber,
+                "Permisos", if (ok == shown.size) "Todo listo · ${shown.size} activados" else "$ok de ${shown.size} activados · toca para revisar",
+            ) {
+                item(0.dp) {
+                    Text(
+                        "Toca uno para abrir su ajuste de Android y activarlo o quitarlo.",
+                        style = MaterialTheme.typography.bodySmall, color = Nx.TextDim,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                }
                 item(0.dp) { PermRow("Leer notificaciones", "Para detectar planes en tus mensajes", perms.listener) { onPermission(Permissions.Kind.LISTENER) } }
                 item(0.dp) { PermRow("Píldora en pantalla", "Accesibilidad: propone el recordatorio al instante, también dentro del chat", perms.accessibility) { onPermission(Permissions.Kind.ACCESSIBILITY) } }
                 item(0.dp) { PermRow("Mostrar notificaciones", "Recordatorios y propuestas", perms.post) { onPermission(Permissions.Kind.POST) } }
@@ -116,26 +139,36 @@ fun SettingsScreen(
                 item(0.dp) { PermRow("Pantalla completa", "Para las tareas en formato alarma", perms.fullScreen) { onPermission(Permissions.Kind.FULLSCREEN) } }
             }
         }
-        // ---- Detector ----
-        item { Header("Detector de planes") }
-        item {
-            Bubbles {
-                item { ToggleRow("Analizar mensajes", s.listenEnabled) { v -> onSettings { it.copy(listenEnabled = v) } } }
-                item { ToggleRow("Analizar capturas nuevas", s.screenshotsEnabled) { v -> onSettings { it.copy(screenshotsEnabled = v) } } }
-            }
-        }
-        item { Header("Apps que se leen") }
-        item {
+        // ---- Detector de planes ----
+        item(key = "detector") {
             val pm = ctx.packageManager
             val installed = remember(s.watchedApps) {
                 (Settings.KNOWN_APPS + s.watchedApps).distinct().mapNotNull { pkg ->
                     runCatching { pkg to pm.getApplicationLabel(pm.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0))).toString() }.getOrNull()
                 }.sortedBy { it.second }
             }
-            Bubbles {
-                if (installed.isEmpty()) item { Text("No encuentro apps de mensajería instaladas.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall) }
-                installed.forEach { (pkg, label) ->
-                    item {
+            val reading = installed.filter { it.first in s.watchedApps }.map { it.second }
+            Group(
+                "detector", open, toggle, Icons.Outlined.AutoAwesome, Nx.Violet, "Detector de planes",
+                if (!s.listenEnabled) "Apagado"
+                else listOf(
+                    if (reading.isEmpty()) "Ninguna app" else reading.take(2).joinToString(", ") + if (reading.size > 2) " y ${reading.size - 2} más" else "",
+                    if (s.planHistory) "con historial" else "sin historial",
+                ).joinToString(" · "),
+            ) {
+                item { ToggleRow("Analizar mensajes", s.listenEnabled) { v -> onSettings { it.copy(listenEnabled = v) } } }
+                item { ToggleRow("Analizar capturas nuevas", s.screenshotsEnabled) { v -> onSettings { it.copy(screenshotsEnabled = v) } } }
+                item {
+                    ToggleRow("Guardar el historial de planes", s.planHistory, onPlanHistory)
+                    Text(
+                        "Los planes que aceptas o ignoras se quedan en la pestaña Planes, solo en tu móvil. Al apagarlo se borra el que hay.",
+                        color = Nx.TextFaint, style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                item {
+                    Text("Apps que se leen", style = MaterialTheme.typography.titleSmall, color = Nx.Text)
+                    if (installed.isEmpty()) Text("No encuentro apps de mensajería instaladas.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                    installed.forEach { (pkg, label) ->
                         ToggleRow(label, pkg in s.watchedApps) { v ->
                             onSettings { it.copy(watchedApps = if (v) it.watchedApps + pkg else it.watchedApps - pkg) }
                         }
@@ -143,22 +176,16 @@ fun SettingsScreen(
                 }
             }
         }
-        // ---- Aspecto ----
-        item { Header("Aspecto") }
-        item {
-            Bubbles {
-                item {
-                    Text("Color de la app", color = Nx.Text, style = MaterialTheme.typography.bodyLarge)
-                    Text("Se aplica igual en tema claro y oscuro. «Sistema» usa los colores de Android, como los widgets.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(10.dp))
-                    PaletteRow(s.themeColor) { key -> onSettings { it.copy(themeColor = key) } }
-                }
-            }
-        }
-        // ---- Widget ----
-        item { Header("Widget") }
-        item {
-            Bubbles {
+        // ---- Inicio y widgets ----
+        item(key = "widget") {
+            val extras = listOfNotNull(
+                "códigos".takeIf { s.codesInWidget }, "avisos".takeIf { s.alertsInWidget },
+                "calendario".takeIf { s.calendar }, "resumen nocturno".takeIf { s.nightDigest },
+            )
+            Group(
+                "widget", open, toggle, Icons.Outlined.Widgets, Nx.SoftBlue, "Inicio y widgets",
+                (if (s.widgetStyle == "expressive") "Expressive" else "Refinado") + if (extras.isEmpty()) "" else " · " + (if (extras.size > 2) extras.take(2).joinToString(", ") + " y ${extras.size - 2} más" else extras.joinToString(" y ")),
+            ) {
                 item {
                     Text("Estilo del widget", color = Nx.Text, style = MaterialTheme.typography.bodyLarge)
                     Text("Siempre con los colores del sistema. Cambia al momento en la pantalla de inicio.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
@@ -208,10 +235,29 @@ fun SettingsScreen(
                 }
             }
         }
+        // ---- Aspecto ----
+        item(key = "look") {
+            Group(
+                "look", open, toggle, Icons.Outlined.Palette, Nx.Pink, "Aspecto",
+                "Color: " + com.appnotis.agenda.ui.theme.Palette.of(s.themeColor).label,
+            ) {
+                item {
+                    Text("Color de la app", color = Nx.Text, style = MaterialTheme.typography.bodyLarge)
+                    Text("Se aplica igual en tema claro y oscuro. «Sistema» usa los colores de Android, como los widgets.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(10.dp))
+                    PaletteRow(s.themeColor) { key -> onSettings { it.copy(themeColor = key) } }
+                }
+            }
+        }
         // ---- Avisos ----
-        item { Header("Avisos") }
-        item {
-            Bubbles {
+        item(key = "alerts") {
+            Group(
+                "alerts", open, toggle, Icons.Outlined.NotificationsActive, Nx.Amber, "Avisos y recordatorios",
+                listOf(
+                    if (s.alarmByDefault) "Como alarma" else "Notificación",
+                    if (s.liveEveryHours == 0) "sin recordatorios" else if (s.liveEveryHours == 1) "repaso cada hora" else "repaso cada ${s.liveEveryHours} h",
+                ).joinToString(" · "),
+            ) {
                 item {
                     ToggleRow("Tareas nuevas como alarma", s.alarmByDefault) { v -> onSettings { it.copy(alarmByDefault = v) } }
                     Text("Alarma = pantalla completa con sonido hasta que la atiendas. Puedes cambiarlo en cada tarea al editarla.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
@@ -247,14 +293,18 @@ fun SettingsScreen(
                 }
             }
         }
-        // ---- Limpiar agenda ----
-        item { Header("Limpiar agenda") }
-        item {
+        // ---- Datos y pruebas ----
+        item(key = "data") {
             var ask by remember { mutableStateOf<Int?>(null) } // 0 completadas, 1 pendientes, 2 todas
+            var sample by remember { mutableStateOf("¿Quedamos mañana a las 5 en la biblioteca para repasar?") }
             val done = state.tasks.count { it.done }
             val pending = state.tasks.size - done
-            Bubbles {
+            Group(
+                "data", open, toggle, Icons.Outlined.Inventory2, Nx.TextDim, "Datos y pruebas",
+                "${state.tasks.size} ${if (state.tasks.size == 1) "tarea guardada" else "tareas guardadas"} · todo en tu móvil",
+            ) {
                 item {
+                    Text("Limpiar agenda", color = Nx.Text, style = MaterialTheme.typography.bodyLarge)
                     Text("Borra tareas de golpe. Se cancelan también sus avisos.", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
                     Spacer(Modifier.height(8.dp))
                     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -266,6 +316,14 @@ fun SettingsScreen(
                             colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         ) { Text("Todas (${state.tasks.size})") }
                     }
+                }
+                item {
+                    Text("Probar el detector", color = Nx.Text, style = MaterialTheme.typography.bodyLarge)
+                    Text("Simula un mensaje entrante y mira qué propone.", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(sample, { sample = it }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = glassFieldColors(), minLines = 2)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = { onTestDetector(sample) }, enabled = !busy) { Text(if (busy) "Analizando…" else "Simular mensaje de Lucía") }
                 }
             }
             ask?.let { k ->
@@ -283,21 +341,50 @@ fun SettingsScreen(
                 )
             }
         }
-        // ---- Pruebas ----
-        item { Header("Probar el detector") }
-        item {
-            var sample by remember { mutableStateOf("¿Quedamos mañana a las 5 en la biblioteca para repasar?") }
-            Bubbles {
-                item {
-                    Text("Simula un mensaje entrante y mira qué propone.", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(sample, { sample = it }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = glassFieldColors(), minLines = 2)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = { onTestDetector(sample) }, enabled = !busy) { Text(if (busy) "Analizando…" else "Simular mensaje de Lucía") }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+/**
+ * Un grupo de ajustes plegable: la cabecera (icono, título y un resumen de cómo está) siempre se ve;
+ * al tocarla se despliegan sus opciones en burbujas debajo, con la flecha girando.
+ */
+@Composable
+private fun Group(
+    key: String,
+    open: String?,
+    onToggle: (String) -> Unit,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    title: String,
+    summary: String,
+    build: com.appnotis.agenda.ui.components.BubbleScope.() -> Unit,
+) {
+    val expanded = open == key
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
+    Bubbles(
+        Modifier.animateContentSize(
+            androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+        ),
+    ) {
+        item(0.dp) {
+            Row(
+                Modifier.fillMaxWidth().clickable { onToggle(key) }.padding(horizontal = 16.dp, vertical = 14.dp)
+                    .semantics { stateDescription = if (expanded) "Abierto" else "Cerrado" },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(42.dp).clip(CircleShape).background(tint.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
                 }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, color = Nx.Text)
+                    Text(summary, style = MaterialTheme.typography.bodySmall, color = Nx.TextFaint, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                Icon(Icons.Outlined.ExpandMore, null, tint = Nx.TextDim, modifier = Modifier.rotate(turn))
             }
         }
-        item { Spacer(Modifier.height(24.dp)) }
+        if (expanded) build()
     }
 }
 

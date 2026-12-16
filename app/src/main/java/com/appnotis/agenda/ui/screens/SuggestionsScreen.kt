@@ -16,9 +16,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -55,9 +59,13 @@ fun SuggestionsScreen(
     onAccept: (String, TaskDraft?) -> Unit,
     onDismiss: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onClearHistory: () -> Unit,
+    onSetHistory: (Boolean) -> Unit,
 ) {
     val pending = state.suggestions.filter { it.status == SuggestionStatus.PENDING }
+    val keepHistory = state.settings.planHistory
     val history = state.suggestions.filter { it.status != SuggestionStatus.PENDING }.take(30)
+    var confirm by remember { mutableStateOf<Confirm?>(null) }
 
     LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -95,12 +103,25 @@ fun SuggestionsScreen(
             }
         }
         items(pending, key = { it.id }) { Box(Modifier.animateItem()) { SuggestionCard(it, onAccept, onDismiss) } }
-        if (history.isNotEmpty()) {
-            item { Text("HISTORIAL", style = MaterialTheme.typography.labelSmall, color = Nx.TextFaint, modifier = Modifier.padding(top = 12.dp, start = 4.dp)) }
+        item(key = "history-head") {
+            Row(Modifier.fillMaxWidth().animateItem().padding(top = 12.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (keepHistory && history.isNotEmpty()) "HISTORIAL · ${history.size}" else "HISTORIAL",
+                    style = MaterialTheme.typography.labelSmall, color = Nx.TextFaint, modifier = Modifier.weight(1f),
+                )
+                if (keepHistory && history.isNotEmpty()) TextButton(onClick = { confirm = Confirm.Clear }) {
+                    Icon(Icons.Outlined.DeleteSweep, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Borrar")
+                }
+            }
+        }
+        if (keepHistory && history.isNotEmpty()) {
             // Todo el historial en una sola tarjeta, con separadores finos (como los grupos de Ajustes).
-            item {
+            item(key = "history") {
                 Column(
                     Modifier
+                        .animateItem()
                         .fillMaxWidth()
                         .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
                         .background(Nx.Card)
@@ -114,8 +135,58 @@ fun SuggestionsScreen(
                 }
             }
         }
+        // Guardar o no el historial: siempre a mano, aunque esté vacío.
+        item(key = "history-switch") {
+            Row(
+                Modifier.fillMaxWidth().animateItem()
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                    .background(Nx.Card)
+                    .border(1.dp, Nx.RimTop, androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.History, null, tint = Nx.TextDim, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f).animateContentSize()) {
+                    Text("Guardar el historial", style = MaterialTheme.typography.bodyLarge, color = Nx.Text)
+                    Text(
+                        if (keepHistory) "Los planes que aceptas o ignoras se quedan aquí, solo en tu móvil."
+                        else "Apagado: al aceptar o ignorar un plan, no se guarda nada.",
+                        style = MaterialTheme.typography.bodySmall, color = Nx.TextFaint,
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Switch(checked = keepHistory, onCheckedChange = { on ->
+                    if (!on && history.isNotEmpty()) confirm = Confirm.TurnOff else onSetHistory(on)
+                })
+            }
+        }
+    }
+
+    confirm?.let { c ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            icon = { Icon(if (c == Confirm.Clear) Icons.Outlined.DeleteSweep else Icons.Outlined.History, null) },
+            title = { Text(if (c == Confirm.Clear) "¿Borrar el historial?" else "¿Apagar el historial?") },
+            text = {
+                Text(
+                    (if (history.size == 1) "Se borra el plan ya resuelto" else "Se borran los ${history.size} planes ya resueltos") +
+                        (if (c == Confirm.Clear) "." else " y, desde ahora, no se guardan los nuevos.") +
+                        " Tus tareas y los planes pendientes no se tocan.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (c == Confirm.Clear) onClearHistory() else onSetHistory(false)
+                    confirm = null
+                }) { Text(if (c == Confirm.Clear) "Borrar" else "Apagar y borrar") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancelar") } },
+        )
     }
 }
+
+private enum class Confirm { Clear, TurnOff }
 
 /** Una línea del historial: inicial de la app en un círculo y, si se guardó, un check verde encima. */
 @Composable

@@ -249,6 +249,8 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
                     onAccept = { id, d -> vm.accept(id, d) },
                     onDismiss = { vm.dismiss(it) },
                     onOpenSettings = { tab = MainActivity.TAB_SETTINGS },
+                    onClearHistory = { vm.clearPlanHistory() },
+                    onSetHistory = { vm.setPlanHistory(it) },
                 )
                 MainActivity.TAB_CAPTURES -> CapturesScreen(
                     state, pad, perms.media, busy,
@@ -264,6 +266,7 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
                     onTestLive = { vm.testLiveUpdate() },
                     onTestDetector = { vm.testDetector(it) },
                     onDeleteTasks = { vm.deleteTasks(it) },
+                    onPlanHistory = { vm.setPlanHistory(it) },
                 )
             }
         }

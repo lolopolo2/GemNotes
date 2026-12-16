@@ -84,8 +84,15 @@ class Store(context: Context) {
         s.copy(suggestions = if (exists) s.suggestions.map { if (it.id == sg.id) sg else it } else listOf(sg) + s.suggestions)
     }
 
+    /** Con el historial de planes apagado, lo que ya no está pendiente no se guarda. */
     suspend fun setSuggestionStatus(id: String, status: SuggestionStatus) = update { s ->
-        s.copy(suggestions = s.suggestions.map { if (it.id == id) it.copy(status = status) else it })
+        if (!s.settings.planHistory && status != SuggestionStatus.PENDING) s.copy(suggestions = s.suggestions.filterNot { it.id == id })
+        else s.copy(suggestions = s.suggestions.map { if (it.id == id) it.copy(status = status) else it })
+    }
+
+    /** Borra el historial de planes (los pendientes se quedan). */
+    suspend fun clearPlanHistory() = update { s ->
+        s.copy(suggestions = s.suggestions.filter { it.status == SuggestionStatus.PENDING })
     }
 
     fun suggestion(id: String): Suggestion? = current.suggestions.firstOrNull { it.id == id }

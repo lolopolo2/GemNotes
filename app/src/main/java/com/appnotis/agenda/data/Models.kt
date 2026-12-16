@@ -106,6 +106,8 @@ data class Settings(
     val alertsInWidget: Boolean = true,
     /** Leer (solo lectura, en local) los eventos de hoy y mañana del calendario del móvil. Necesita READ_CALENDAR. */
     val calendar: Boolean = false,
+    /** Guardar el historial de planes detectados (los que aceptaste o ignoraste). */
+    val planHistory: Boolean = true,
 ) {
     companion object {
         /** Por ahora solo WhatsApp activado; el resto se puede activar en Ajustes. */

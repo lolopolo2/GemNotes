@@ -98,7 +98,12 @@ fun PlanPill(id: String, onFinish: () -> Unit, onEdit: () -> Unit) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val state by AppNotisApp.store.state.collectAsState()
-    val s = state.suggestions.firstOrNull { it.id == id }
+    val live = state.suggestions.firstOrNull { it.id == id }
+    // Con el historial apagado, la propuesta desaparece al resolverla: se recuerda la última para
+    // poder acabar la animación de "creada" en vez de cortarla.
+    val lastSeen = remember { arrayOfNulls<com.appnotis.agenda.data.Suggestion>(1) }
+    if (live != null) lastSeen[0] = live
+    val s = live ?: lastSeen[0]?.copy(status = SuggestionStatus.ACCEPTED)
 
     var expanded by remember { mutableStateOf(false) }
     var phase by remember { mutableStateOf<PillPhase>(PillPhase.Ready) }

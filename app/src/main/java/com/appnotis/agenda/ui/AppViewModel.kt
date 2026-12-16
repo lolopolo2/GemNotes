@@ -113,6 +113,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         TaskOps.acceptSuggestion(ctx, id, edited = edited)
     }
     fun dismiss(id: String) = viewModelScope.launch { TaskOps.dismissSuggestion(ctx, id) }
+    fun clearPlanHistory() = viewModelScope.launch { store.clearPlanHistory() }
+    /** Apagar el historial también borra el que hay: no se queda nada guardado a escondidas. */
+    fun setPlanHistory(on: Boolean) = viewModelScope.launch {
+        store.updateSettings { it.copy(planHistory = on) }
+        if (!on) store.clearPlanHistory()
+    }
 
     // ---- Capturas ----
     fun analyzeSharedImage(uri: Uri, onDone: (Capture?) -> Unit) {
