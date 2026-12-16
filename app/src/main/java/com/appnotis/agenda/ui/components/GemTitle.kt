@@ -2,130 +2,276 @@ package com.appnotis.agenda.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.appnotis.agenda.ui.theme.Nx
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.cos
-import kotlin.math.sin
 
-/** La animación del título sale una vez por cada arranque de la app (no al cambiar de pestaña). */
-private object TitlePlayed { var done = false }
+/** Estado compartido entre la presentación y la cabecera de Hoy. */
+object GemIntro {
+    /** Mientras suena la presentación, la cabecera se esconde (el logo de la presentación vuela hasta ella). */
+    var running by mutableStateOf(false)
+    /** Dónde está el «GemNotes» de la cabecera (coordenadas de la ventana). */
+    var target by mutableStateOf<Rect?>(null)
+}
 
-/** Ángulo (grados, 0 = las 3 en punto, positivo en sentido horario) donde empieza el trazo de la G. */
-private const val G_START = -38f
+private const val NAME = "emNotes"
 
-/**
- * «GemNotes» con su entrada: una estrella brillante recorre la G y la va dibujando (se descubre la
- * letra de la propia fuente siguiendo el trazo, así la forma es exacta), la G queda iluminada y de
- * ella sale el resto del nombre.
- */
+/** «GemNotes» de la cabecera: quieto, la G con el color del tema y un halo suave. */
 @Composable
 fun GemNotesTitle(modifier: Modifier = Modifier) {
-    val play = remember { !TitlePlayed.done }
-    val draw = remember { Animatable(if (play) 0f else 1f) }    // cuánto de la G está dibujado
-    val reveal = remember { Animatable(if (play) 0f else 1f) }  // cuánto ha salido «emNotes»
-    val star = remember { Animatable(if (play) 1f else 0f) }    // brillo de la estrella
-    val glow = remember { Animatable(if (play) 1f else 0.35f) } // halo de la G
-    LaunchedEffect(Unit) {
-        if (!play) return@LaunchedEffect
-        TitlePlayed.done = true
-        delay(180)
-        launch {
-            delay(900) // el nombre empieza a salir cuando la estrella cierra la G
-            reveal.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 170f))
-        }
-        draw.animateTo(1f, tween(1150, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
-        launch { star.animateTo(0f, tween(450)) }
-        glow.animateTo(0.35f, tween(1400))
+    Wordmark(
+        style = MaterialTheme.typography.displaySmall,
+        draw = { 1f }, fill = { 1f }, glow = { 0.35f }, star = { 0f }, letter = { 1f },
+        modifier = modifier
+            .onGloballyPositioned { GemIntro.target = it.boundsInRoot() }
+            .graphicsLayer { alpha = if (GemIntro.running) 0f else 1f },
+    )
+}
+
+/**
+ * Presentación al abrir la app: una estrella recorre el contorno de la G y la dibuja, la G se
+ * enciende con el color del tema, de ella salen una a una las letras de «emNotes» y el nombre
+ * entero vuela a su sitio en la cabecera mientras aparece la app. Un toque la salta.
+ */
+@Composable
+fun GemIntroOverlay(onDone: () -> Unit) {
+    val draw = remember { Animatable(0f) }
+    val fill = remember { Animatable(0f) }
+    val glow = remember { Animatable(0f) }
+    val star = remember { Animatable(0f) }
+    val letters = remember { List(NAME.length) { Animatable(0f) } }
+    val fly = remember { Animatable(0f) }
+    val veil = remember { Animatable(1f) }
+    var finished by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun finish() {
+        if (finished) return
+        finished = true
+        GemIntro.running = false
+        onDone()
     }
 
-    val style = MaterialTheme.typography.displaySmall
-    val colors = listOf(Color(0xFF4F8DF5), Color(0xFF9B72F2), Color(0xFFD96570))
-    val fontPx = with(LocalDensity.current) { style.fontSize.toPx() }
-    var baseline by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        GemIntro.running = true
+        delay(200)
+        star.animateTo(1f, tween(220))
+        // La estrella dibuja la G…
+        draw.animateTo(1f, tween(1250, easing = CubicBezierEasing(0.45f, 0f, 0.25f, 1f)))
+        // …y la G se enciende.
+        launch { star.animateTo(0f, tween(380)) }
+        launch { fill.animateTo(1f, tween(420)) }
+        glow.animateTo(1f, tween(260))
+        launch { glow.animateTo(0.35f, tween(1100)) }
+        // Las letras salen de la G, una detrás de otra.
+        letters.forEachIndexed { i, a -> launch { delay(i * 75L); a.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 260f)) } }
+        delay(NAME.length * 75L + 700)
+        // El nombre vuela a la cabecera mientras se descubre la app.
+        launch { veil.animateTo(0f, tween(600, delayMillis = 380)) }
+        fly.animateTo(1f, tween(1000, easing = CubicBezierEasing(0.5f, 0f, 0.2f, 1f)))
+        finish()
+    }
 
-    Row(modifier.semantics(mergeDescendants = true) { heading(); contentDescription = "GemNotes" }) {
-        Text(
-            "G",
-            style = style.copy(
-                brush = Brush.linearGradient(colors),
-                shadow = Shadow(colors[1].copy(alpha = 0.9f * glow.value), blurRadius = 26f * glow.value + 4f),
-            ),
-            onTextLayout = { baseline = it.firstBaseline },
+    val big = MaterialTheme.typography.displaySmall.let { it.copy(fontSize = it.fontSize * 1.9f, lineHeight = it.lineHeight * 1.9f, letterSpacing = it.letterSpacing * 1.9f) }
+    var me by remember { mutableStateOf<Rect?>(null) }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = veil.value.coerceIn(0f, 1f) }
+            .background(MaterialTheme.colorScheme.background)
+            .pointerInput(Unit) { detectTapGestures { scope.launch { finish() } } },
+    )
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Wordmark(
+            style = big,
+            draw = { draw.value }, fill = { fill.value }, glow = { glow.value }, star = { star.value },
+            letter = { i -> letters[i].value },
             modifier = Modifier
-                .clearAndSetSemantics { }
-                .drawWithContent {
-                    // Centro y radio aproximados de la G (mitad de la altura de las mayúsculas).
-                    val r = fontPx * 0.36f
-                    val c = Offset(size.width / 2f, (if (baseline > 0f) baseline else size.height * 0.75f) - r)
-                    val p = draw.value
-                    if (p >= 1f) drawContent() else {
-                        // Se descubre la letra con un «quesito» que gira en sentido antihorario desde arriba a la derecha.
-                        val big = r * 3f
-                        val pie = Path().apply {
-                            moveTo(c.x, c.y)
-                            arcTo(Rect(c.x - big, c.y - big, c.x + big, c.y + big), G_START, -360f * p, forceMoveTo = false)
-                            close()
-                        }
-                        clipPath(pie) { this@drawWithContent.drawContent() }
-                    }
-                    // La estrella, en la punta del trazo, con su halo.
-                    val a = star.value
-                    if (a > 0f) {
-                        val ang = Math.toRadians((G_START - 360f * p).toDouble())
-                        val tip = Offset(c.x + r * 1.02f * cos(ang).toFloat(), c.y + r * 1.02f * sin(ang).toFloat())
-                        drawCircle(
-                            Brush.radialGradient(listOf(colors[1].copy(alpha = 0.55f * a), Color.Transparent), tip, r * 0.9f),
-                            radius = r * 0.9f, center = tip,
-                        )
-                        drawPath(starPath(tip, r * 0.42f), Color.White.copy(alpha = a))
-                    }
+                .onPlaced { if (me == null) me = it.boundsInRoot() }
+                .graphicsLayer {
+                    val t = GemIntro.target
+                    val m = me
+                    val f = fly.value
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    if (t != null && m != null && m.height > 0f) {
+                        val s = 1f + (t.height / m.height - 1f) * f
+                        scaleX = s; scaleY = s
+                        translationX = (t.left - m.left) * f
+                        translationY = (t.top - m.top) * f
+                    } else alpha = 1f - f
                 },
         )
-        // «emNotes» sale de detrás de la G.
-        Box(Modifier.clipToBounds()) {
-            Text(
-                "emNotes",
-                style = style,
-                color = Nx.Text,
-                modifier = Modifier
-                    .clearAndSetSemantics { }
-                    .graphicsLayer {
-                        translationX = -(1f - reveal.value) * size.width * 0.9f
-                        alpha = reveal.value.coerceIn(0f, 1f)
-                    },
-            )
+    }
+}
+
+/**
+ * El nombre: la G dibujada a partir del contorno real de la letra (así su forma es exacta) y
+ * «emNotes» en letras sueltas que pueden salir de detrás de ella.
+ */
+@Composable
+private fun Wordmark(
+    style: TextStyle,
+    draw: () -> Float,
+    fill: () -> Float,
+    glow: () -> Float,
+    star: () -> Float,
+    letter: (Int) -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val tone = cs.primary
+    val toneEnd = lerp(cs.primary, cs.tertiary, 0.35f)
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val layout = remember(style) { measurer.measure("G", style) }
+    val resolver = LocalFontFamilyResolver.current
+    // Contorno de la G con la misma fuente que el texto, separado en sus trazos.
+    val glyph = remember(style, layout) {
+        val tf = runCatching {
+            resolver.resolve(style.fontFamily, style.fontWeight ?: FontWeight.Normal).value as android.graphics.Typeface
+        }.getOrNull()
+        val paint = android.graphics.Paint().apply {
+            typeface = tf
+            textSize = with(density) { style.fontSize.toPx() }
+            isAntiAlias = true
+        }
+        val whole = android.graphics.Path()
+        paint.getTextPath("G", 0, 1, 0f, layout.firstBaseline, whole)
+        val pm = android.graphics.PathMeasure(whole, false)
+        val parts = mutableListOf<android.graphics.PathMeasure>()
+        do {
+            val c = android.graphics.Path()
+            if (pm.length > 0f && pm.getSegment(0f, pm.length, c, true)) parts += android.graphics.PathMeasure(c, false)
+        } while (pm.nextContour())
+        Glyph(whole.asComposePath(), whole, parts, parts.sumOf { it.length.toDouble() }.toFloat())
+    }
+    val xs = remember { mutableStateListOf(*Array(NAME.length) { 0f }) }
+    val fontPx = with(density) { style.fontSize.toPx() }
+
+    Row(modifier.semantics(mergeDescendants = true) { heading(); contentDescription = "GemNotes" }) {
+        Canvas(
+            Modifier
+                .zIndex(1f)
+                .clearAndSetSemantics { }
+                .size(with(density) { layout.size.width.toDp() }, with(density) { layout.size.height.toDp() }),
+        ) {
+            val f = fill()
+            val g = glow()
+            // Halo de luz alrededor de la G.
+            if (g > 0f && f > 0f) drawIntoCanvas { canvas ->
+                val p = android.graphics.Paint().apply {
+                    isAntiAlias = true
+                    color = tone.copy(alpha = 0.85f * g * f).toArgb()
+                    maskFilter = android.graphics.BlurMaskFilter(fontPx * (0.08f + 0.16f * g), android.graphics.BlurMaskFilter.Blur.NORMAL)
+                }
+                canvas.nativeCanvas.drawPath(glyph.native, p)
+            }
+            if (f > 0f) drawPath(glyph.path, Brush.linearGradient(listOf(tone, toneEnd), Offset.Zero, Offset(size.width, size.height)), alpha = f)
+            // El trazo que va dejando la estrella.
+            val d = draw()
+            if (d > 0f && f < 1f) {
+                var left = glyph.total * d
+                var tip: Offset? = null
+                val seg = android.graphics.Path()
+                for (pm in glyph.parts) {
+                    if (left <= 0f) break
+                    val take = minOf(left, pm.length)
+                    pm.getSegment(0f, take, seg, true)
+                    val pos = FloatArray(2)
+                    pm.getPosTan(take, pos, null)
+                    tip = Offset(pos[0], pos[1])
+                    left -= take
+                }
+                drawPath(seg.asComposePath(), tone, alpha = 1f - f, style = Stroke(width = fontPx * 0.035f))
+                val s = star()
+                if (s > 0f && tip != null) {
+                    drawCircle(Brush.radialGradient(listOf(tone.copy(alpha = 0.6f * s), Color.Transparent), tip, fontPx * 0.3f), fontPx * 0.3f, tip)
+                    drawPath(starPath(tip, fontPx * 0.15f), Color.White.copy(alpha = s))
+                }
+            }
+        }
+        Box {
+            Row {
+                NAME.forEachIndexed { i, ch ->
+                    Text(
+                        ch.toString(), style = style, color = Nx.Text,
+                        modifier = Modifier
+                            .clearAndSetSemantics { }
+                            .onPlaced { xs[i] = it.positionInParent().x }
+                            .graphicsLayer {
+                                val p = letter(i)
+                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                                alpha = p.coerceIn(0f, 1f)
+                                // Sale de la G: empieza pegada a ella y un poco más pequeña.
+                                translationX = -(xs[i] + size.width * 0.5f) * (1f - p)
+                                val k = 0.6f + 0.4f * p
+                                scaleX = k; scaleY = k
+                            },
+                    )
+                }
+            }
         }
     }
 }
+
+private class Glyph(
+    val path: Path,
+    val native: android.graphics.Path,
+    val parts: List<android.graphics.PathMeasure>,
+    val total: Float,
+)
 
 /** Estrella de cuatro puntas (como el destello de Gemini) centrada en [c]. */
 private fun starPath(c: Offset, r: Float) = Path().apply {

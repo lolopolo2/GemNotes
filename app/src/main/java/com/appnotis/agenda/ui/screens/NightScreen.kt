@@ -10,6 +10,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.animateContentSize
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -262,6 +264,8 @@ private fun Summary(d: Digest, engine: String?, onClose: () -> Unit) {
 
         d.points.forEachIndexed { k, p -> PointRow(p, k) }
 
+        ChatsSection(d, base = d.points.size)
+
         val apps = d.notes.groupBy { it.app }.mapValues { it.value.size }.entries.sortedByDescending { it.value }
         if (apps.isNotEmpty()) {
             Spacer(Modifier.height(18.dp))
@@ -454,4 +458,106 @@ private fun hours(ms: Long): String {
     val h = ms / 3_600_000
     val m = (ms / 60_000) % 60
     return if (m >= 10) "$h h $m min" else "$h h"
+}
+
+// ---------------------------------------------------------------- chats
+
+/** Un chat de la noche: todos sus mensajes, de más antiguo a más nuevo. */
+private class NightChat(val app: String, val pkg: String, val name: String, val messages: List<NightNote>)
+
+private fun chatsOf(d: Digest): List<NightChat> =
+    d.notes.filter { it.isMessage && it.title != null }
+        .groupBy { Triple(it.app, it.pkg, it.title!!) }
+        .map { (k, v) -> NightChat(k.first, k.second, k.third, v.sortedBy { it.at }) }
+        // Los chats con más mensajes primero; a igualdad, el más reciente.
+        .sortedWith(compareByDescending<NightChat> { it.messages.size }.thenByDescending { it.messages.last().at })
+
+/**
+ * «Tus chats»: un resumen por conversación (WhatsApp y las demás apps de mensajería) con cuántos
+ * mensajes llegaron, de qué hora a qué hora y, al tocarlo, todos los mensajes enteros.
+ */
+@Composable
+private fun ChatsSection(d: Digest, base: Int) {
+    val chats = remember(d.createdAt, d.notes) { chatsOf(d) }
+    if (chats.isEmpty()) return
+    val cs = MaterialTheme.colorScheme
+    Spacer(Modifier.height(22.dp))
+    Text(
+        "TUS CHATS · ${chats.size}",
+        Modifier.padding(start = 4.dp, bottom = 8.dp).staggerIn(base, base = 420),
+        style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant,
+    )
+    chats.forEachIndexed { k, c -> ChatCard(c, d.chats[c.name], base + 1 + k) }
+}
+
+@Composable
+private fun ChatCard(c: NightChat, summary: String?, index: Int) {
+    val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "turn")
+    val shape = RoundedCornerShape(20.dp)
+    val first = c.messages.first().at
+    val last = c.messages.last().at
+    Column(
+        Modifier
+            .padding(vertical = 4.dp)
+            .fillMaxWidth()
+            .staggerIn(index, step = 60, base = 420)
+            .clip(shape)
+            .background(cs.surfaceContainerHigh)
+            .animateContentSize(spring(dampingRatio = 0.9f, stiffness = 380f))
+            .clickable { open = !open }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AppDot(c.app, 34.dp, strong = true)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(c.name, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${c.app} · ${c.messages.size} ${if (c.messages.size == 1) "mensaje" else "mensajes"} · " +
+                        (if (c.messages.size == 1) Fmt.time(first) else "${Fmt.time(first)}–${Fmt.time(last)}"),
+                    style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant,
+                )
+            }
+            Icon(androidx.compose.material.icons.Icons.Outlined.ExpandMore, if (open) "Cerrar" else "Ver mensajes",
+                Modifier.graphicsLayer { rotationZ = turn }, tint = cs.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(8.dp))
+        // Resumen de la conversación: el de Gemini Nano si lo hay; si no, lo último que te dijeron.
+        if (summary != null) Row(verticalAlignment = Alignment.Top) {
+            Sparkle(size = 12.dp, colors = listOf(cs.primary, cs.tertiary), modifier = Modifier.padding(top = 4.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(summary, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+        } else Text(
+            (if (c.messages.size > 1) "Último: " else "") + "«${c.messages.last().text.replace('\n', ' ').trim()}»",
+            style = MaterialTheme.typography.bodyMedium, color = cs.onSurface,
+            maxLines = if (open) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
+        )
+        if (open) {
+            Spacer(Modifier.height(10.dp))
+            c.messages.forEach { m ->
+                Row(Modifier.padding(vertical = 4.dp)) {
+                    Text(Fmt.time(m.at), style = MaterialTheme.typography.labelMedium, color = cs.primary, modifier = Modifier.width(46.dp).padding(top = 2.dp))
+                    Text(
+                        m.text.trim(), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 14.dp, bottomStart = 14.dp, bottomEnd = 14.dp))
+                            .background(cs.surfaceContainerHighest)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            if (remember(c.pkg) { NightOpener.canOpen(ctx, c.pkg) }) {
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.TextButton(onClick = { NightOpener.open(ctx, c.pkg, c.name) }) {
+                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Abrir en ${c.app}")
+                }
+            }
+        }
+    }
 }

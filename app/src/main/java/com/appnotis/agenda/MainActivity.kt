@@ -117,7 +117,18 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         pendingIntent = intent
-        setContent { AppNotisTheme { Root(vm, pendingIntent) { pendingIntent = null } } }
+        // Presentación solo al abrir la app de cero y directamente en Hoy (no al volver de una
+        // notificación a otra pestaña ni al compartir algo).
+        val intro = savedInstanceState == null && intent?.getStringExtra(EXTRA_TAB) == null && intent?.action != Intent.ACTION_SEND
+        setContent {
+            AppNotisTheme {
+                var showIntro by remember { mutableStateOf(intro) }
+                Box(Modifier.fillMaxSize()) {
+                    Root(vm, pendingIntent) { pendingIntent = null }
+                    if (showIntro) com.appnotis.agenda.ui.components.GemIntroOverlay { showIntro = false }
+                }
+            }
+        }
     }
 
     override fun onResume() {

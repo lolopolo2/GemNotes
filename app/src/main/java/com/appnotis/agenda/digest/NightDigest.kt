@@ -53,6 +53,8 @@ data class Digest(
     val byNano: Boolean = false,
     val notes: List<NightNote> = emptyList(),
     val createdAt: Long = System.currentTimeMillis(),
+    /** Resumen de cada chat (nombre del chat → qué se dijo), hecho por Gemini Nano. */
+    val chats: Map<String, String> = emptyMap(),
 )
 
 /**
