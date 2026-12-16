@@ -108,7 +108,6 @@ object DigestBuilder {
             val kind = if (n.isCall) " (llamada perdida)" else ""
             "[${Fmt.time(n.at)}] ${n.app}$who$kind: ${n.text.replace('\n', ' ').take(160)}"
         }.take(5_000)
-        val chatNames = notes.filter { it.isMessage && it.title != null }.mapNotNull { it.title }.distinct().take(8)
         val prompt = """
             Eres el asistente de un móvil. Estas son las notificaciones que llegaron mientras su dueño dormía.
             Resúmelas en español para que lo vea nada más despertar. Prioriza lo que requiere acción o es de personas
@@ -119,31 +118,49 @@ object DigestBuilder {
             TITULAR: <lo más importante, máximo 9 palabras>
             PUNTO: <app> | <frase corta, máximo 14 palabras> | <importancia 1-3>
             (entre 2 y 4 líneas PUNTO, de más a menos importante)
-            CHAT: <nombre exacto del chat, tal como aparece tras el ·> | <qué se dijo en esa conversación y si hay que responder o hacer algo, máximo 25 palabras>
-            (una línea CHAT por cada conversación de mensajería: ${chatNames.joinToString(", ").ifEmpty { "ninguna" }})
 
             Notificaciones:
             $lines
         """.trimIndent()
-        val out = NanoEngine.generate(prompt, maxTokens = 260 + 50 * chatNames.size, what = "Resumiendo tu noche…")
+        val out = NanoEngine.generate(prompt, maxTokens = 260, what = "Resumiendo tu noche…")
         Log.d(TAG, "Nano: ${out.length} car.")
-        return parse(out, base) ?: base
+        val d = parse(out, base) ?: base
+        return d.copy(chats = chatSummaries(notes))
+    }
+
+    /**
+     * Un resumen corto por cada chat con varios mensajes (como mucho 4), cada uno en su propia
+     * petición: a Nano le salen mucho mejor las tareas pequeñas que un formato largo con todo junto.
+     */
+    private suspend fun chatSummaries(notes: List<NightNote>): Map<String, String> {
+        val chats = notes.filter { it.isMessage && it.title != null }
+            .groupBy { it.title!! }
+            .filterValues { it.size >= 2 }
+            .entries.sortedByDescending { it.value.size }.take(4)
+        val out = mutableMapOf<String, String>()
+        for ((name, msgs) in chats) {
+            val app = msgs.first().app
+            val lines = msgs.sortedBy { it.at }.takeLast(20).joinToString("\n") { "[${Fmt.time(it.at)}] ${it.text.replace('\n', ' ').take(200)}" }
+            val prompt = """
+                Estos son mensajes de $app del chat «$name» que llegaron mientras su dueño dormía.
+                Resume en español, en UNA sola frase de máximo 25 palabras, qué se dijo y si hay que responder o hacer algo.
+                No inventes nada. Responde solo con la frase.
+
+                $lines
+            """.trimIndent()
+            val r = runCatching { NanoEngine.generate(prompt, maxTokens = 90, what = "Resumiendo el chat de $name…") }
+            if (r.exceptionOrNull() is NanoEngine.NanoException) break // Nano no responde: se queda lo que haya
+            val s = r.getOrNull()?.lines()?.map { it.trim().trim('"', '*', '«', '»') }?.firstOrNull { it.isNotBlank() }
+            if (!s.isNullOrBlank()) out[name] = s.take(220)
+        }
+        return out
     }
 
     private fun parse(out: String, base: Digest): Digest? {
         var headline: String? = null
         val points = mutableListOf<DigestPoint>()
-        val chats = mutableMapOf<String, String>()
-        val names = base.notes.filter { it.isMessage }.mapNotNull { it.title }.distinct()
         out.lines().map { it.trim().trimStart('-', '*', ' ') }.forEach { l ->
             when {
-                l.startsWith("CHAT:", ignoreCase = true) -> {
-                    val parts = l.substringAfter(':').split('|', limit = 2).map { it.trim().trim('"', '*', '<', '>') }
-                    // Solo se acepta un chat que existe de verdad (Nano no puede inventarse uno).
-                    val name = names.firstOrNull { it.equals(parts[0], ignoreCase = true) }
-                        ?: names.firstOrNull { parts[0].isNotBlank() && (it.contains(parts[0], true) || parts[0].contains(it, true)) }
-                    if (name != null && parts.size == 2 && parts[1].isNotBlank()) chats[name] = parts[1].take(200)
-                }
                 l.startsWith("TITULAR:", ignoreCase = true) -> headline = l.substringAfter(':').trim().trim('"', '*')
                 l.startsWith("PUNTO:", ignoreCase = true) -> {
                     val parts = l.substringAfter(':').split('|').map { it.trim().trim('"', '*') }
@@ -159,6 +176,6 @@ object DigestBuilder {
             }
         }
         val h = headline?.takeIf { it.isNotBlank() } ?: return null
-        return base.copy(headline = h.take(90), points = points.take(4).ifEmpty { base.points }, byNano = true, chats = chats)
+        return base.copy(headline = h.take(90), points = points.take(4).ifEmpty { base.points }, byNano = true)
     }
 }

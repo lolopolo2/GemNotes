@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -173,6 +174,8 @@ private fun Wordmark(
     val cs = MaterialTheme.colorScheme
     val tone = cs.primary
     val toneEnd = lerp(cs.primary, cs.tertiary, 0.35f)
+    // La estrella brilla en blanco sobre fondo oscuro; en tema claro sería invisible, así que va del color del tema.
+    val starColor = if (cs.background.luminance() < 0.5f) Color.White else cs.primary
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val layout = remember(style) { measurer.measure("G", style) }
@@ -238,7 +241,7 @@ private fun Wordmark(
                 val s = star()
                 if (s > 0f && tip != null) {
                     drawCircle(Brush.radialGradient(listOf(tone.copy(alpha = 0.6f * s), Color.Transparent), tip, fontPx * 0.3f), fontPx * 0.3f, tip)
-                    drawPath(starPath(tip, fontPx * 0.15f), Color.White.copy(alpha = s))
+                    drawPath(starPath(tip, fontPx * 0.15f), starColor.copy(alpha = s))
                 }
             }
         }
@@ -248,14 +251,17 @@ private fun Wordmark(
                     Text(
                         ch.toString(), style = style, color = Nx.Text,
                         modifier = Modifier
+                            .zIndex(-i.toFloat())
                             .clearAndSetSemantics { }
                             .onPlaced { xs[i] = it.positionInParent().x }
                             .graphicsLayer {
                                 val p = letter(i)
                                 compositingStrategy = CompositingStrategy.ModulateAlpha
                                 alpha = p.coerceIn(0f, 1f)
-                                // Sale de la G: empieza pegada a ella y un poco más pequeña.
-                                translationX = -(xs[i] + size.width * 0.5f) * (1f - p)
+                                // En cadena: la primera sale de detrás de la G y cada una de detrás de la
+                                // anterior, así ninguna se cruza con otra.
+                                val from = if (i == 0) xs[0] + size.width * 0.5f else xs[i] - xs[i - 1]
+                                translationX = -from * (1f - p)
                                 val k = 0.6f + 0.4f * p
                                 scaleX = k; scaleY = k
                             },
