@@ -95,11 +95,15 @@ object NightDigest {
     private fun readInbox(ctx: Context): List<NightNote> = runCatching {
         val f = inboxFile(ctx)
         if (f.exists()) json.decodeFromString(ListSerializer(NightNote.serializer()), f.readText()) else emptyList()
-    }.getOrElse { emptyList() }
+    }.getOrElse { Log.w(TAG, "Buzón ilegible", it); emptyList() }
 
     private fun writeInbox(ctx: Context, list: List<NightNote>) {
-        runCatching { inboxFile(ctx).writeText(json.encodeToString(ListSerializer(NightNote.serializer()), list)) }
-            .onFailure { Log.w(TAG, "No pude guardar el buzón", it) }
+        // Se escribe aparte y se cambia de nombre: si el proceso muere a medias, el buzón no queda roto.
+        runCatching {
+            val tmp = File(ctx.filesDir, "night_inbox.json.tmp")
+            tmp.writeText(json.encodeToString(ListSerializer(NightNote.serializer()), list))
+            if (!tmp.renameTo(inboxFile(ctx))) error("rename")
+        }.onFailure { Log.w(TAG, "No pude guardar el buzón", it) }
     }
 
     // ---------------------------------------------------------------- resumen
