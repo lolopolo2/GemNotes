@@ -137,6 +137,29 @@ class WidgetDebugReceiver : BroadcastReceiver() {
                     ).forEach { com.appnotis.agenda.digest.NightDigest.add(ctx, it) }
                 }
                 if (intent.getBooleanExtra("wake", false)) Signals.onUserPresent(ctx)
+                // Solo depuración: --ei testReminder 60 enseña el aviso de una tarea de prueba que empieza
+                // dentro de 60 min, igual que el de verdad, sin guardar nada en la agenda.
+                intent.getIntExtra("testReminder", -1).takeIf { it >= 0 }?.let { min ->
+                    val fake = com.appnotis.agenda.data.Task(
+                        id = "prueba-aviso", title = "Comprar el postre en el Eroski",
+                        dueAt = System.currentTimeMillis() + min * 60_000L, remindBeforeMin = min, location = "Eroski",
+                    )
+                    com.appnotis.agenda.notify.Notifier.showReminder(ctx, fake, AppNotisApp.store.current.settings.snoozeMinutes)
+                }
+                // Solo depuración: aviso que insiste. --ei testNag N crea la tarea «prueba-insiste» que avisa
+                // dentro de N min; --ez nagNow true adelanta la siguiente comprobación; --ez nagClear true la borra.
+                intent.getIntExtra("testNag", -1).takeIf { it >= 0 }?.let { min ->
+                    val due = System.currentTimeMillis() + min * 60_000L
+                    com.appnotis.agenda.data.TaskOps.save(ctx, com.appnotis.agenda.data.Task(
+                        id = "prueba-insiste", title = "Prueba: comprar el postre", dueAt = due, remindBeforeMin = 0, location = "Eroski",
+                    ))
+                }
+                if (intent.getBooleanExtra("nagNow", false)) ctx.sendBroadcast(
+                    Intent(ctx, com.appnotis.agenda.notify.ReminderReceiver::class.java)
+                        .putExtra(com.appnotis.agenda.notify.ReminderScheduler.EXTRA_TASK_ID, "prueba-insiste")
+                        .putExtra(com.appnotis.agenda.notify.ReminderScheduler.EXTRA_AGAIN, true)
+                )
+                if (intent.getBooleanExtra("nagClear", false)) com.appnotis.agenda.data.TaskOps.delete(ctx, "prueba-insiste")
                 // Solo depuración: enseña (o quita) la animación de "IA trabajando" en el widget.
                 // Solo depuración: --es layout brief|square|full|auto para ver cada diseño sin redimensionar.
                 if (intent.hasExtra("briefPage")) { WidgetLayoutOverride.briefPage = intent.getIntExtra("briefPage", -1).takeIf { it >= 0 }; Signals.version.value++ }

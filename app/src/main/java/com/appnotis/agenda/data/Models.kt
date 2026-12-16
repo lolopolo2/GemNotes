@@ -88,6 +88,8 @@ data class Settings(
     val liveEveryHours: Int = 2,
     val defaultRemindBeforeMin: Int = 15,
     val snoozeMinutes: Int = 10,
+    /** Si quitas un aviso sin marcar «Hecho», vuelve a avisar pasados estos minutos (0 = nunca; hasta 3 veces). */
+    val renotifyMin: Int = 30,
     /** Paleta de acento: "system" (Material You), "azul", "lavanda", "verde", "rosa", "ambar". */
     val themeColor: String = "system",
     /** Avisar como alarma a pantalla completa en lugar de notificación (por defecto en tareas nuevas). */

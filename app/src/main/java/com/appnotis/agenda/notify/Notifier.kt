@@ -101,9 +101,13 @@ object Notifier {
         }
     }
 
-    fun showReminder(ctx: Context, task: Task, snoozeMin: Int) {
+    fun showReminder(ctx: Context, task: Task, snoozeMin: Int, again: Boolean = false) {
         val id = taskNotifId(task.id)
-        val text = buildString {
+        val text = if (again) buildString {
+            append("Sigue pendiente")
+            task.dueAt?.let { append(if (it > System.currentTimeMillis()) " · empieza a las ${Fmt.time(it)}" else " · era a las ${Fmt.time(it)}") }
+            task.location?.let { append(" · $it") }
+        } else buildString {
             task.dueAt?.let { append("Tu tarea de las ${Fmt.time(it)}") ; append(if (task.remindBeforeMin > 0 && task.snoozedUntil == null) " empieza en ${task.remindBeforeMin} min" else " empieza ahora") }
             task.location?.let { append(" · $it") }
         }.ifBlank { "Toca ponerse con ello" }

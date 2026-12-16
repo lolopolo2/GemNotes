@@ -264,6 +264,13 @@ fun SettingsScreen(
                     if (!perms.fullScreen) PermRow("Pantalla completa", "Necesario para el formato alarma", false) { onPermission(Permissions.Kind.FULLSCREEN) }
                 }
                 item {
+                    Text("Si lo quitas sin hacerlo, vuelve a avisar en…", color = Nx.Text, style = MaterialTheme.typography.bodyLarge)
+                    Text("Si quitas o abres un aviso y la tarea sigue sin marcar, te lo recuerda otra vez pasado este tiempo, hasta 3 veces o hasta que pulses «Hecho».", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                    ChoiceChips(listOf(0 to "Nunca", 15 to "15 min", 30 to "30 min", 60 to "1 h"), s.renotifyMin) { v ->
+                        onSettings { it.copy(renotifyMin = v) }
+                    }
+                }
+                item {
                     Text("Recordarte lo que te queda", color = Nx.Text, style = MaterialTheme.typography.bodyLarge)
                     Text("Un aviso silencioso con tus tareas pendientes de hoy, cada cierto tiempo (de 8:00 a 23:00 y solo si te queda algo).", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
                     ChoiceChips(listOf(0 to "Nunca", 1 to "Cada hora", 2 to "Cada 2 h", 3 to "Cada 3 h", 4 to "Cada 4 h"), s.liveEveryHours) { v ->

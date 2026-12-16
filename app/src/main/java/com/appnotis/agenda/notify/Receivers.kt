@@ -19,17 +19,38 @@ private fun BroadcastReceiver.async(block: suspend () -> Unit) {
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra(ReminderScheduler.EXTRA_TASK_ID) ?: return
+        val again = intent.getBooleanExtra(ReminderScheduler.EXTRA_AGAIN, false)
         val ctx = context.applicationContext
         async {
             val store = AppNotisApp.store
             val task = store.task(id) ?: return@async
             if (task.done) return@async
             val settings = store.current.settings
-            val canFull = runCatching { ctx.getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent() }.getOrDefault(false)
-            if ((task.alarm ?: settings.alarmByDefault) && canFull) Notifier.showAlarm(ctx, task, settings.snoozeMinutes)
-            else Notifier.showReminder(ctx, task, settings.snoozeMinutes)
-            LiveProgress.show(ctx, focusTaskId = task.id)
+            if (again) {
+                // Si el aviso sigue a la vista no hace falta repetirlo: se vuelve a mirar más tarde (hasta 12 h después de la hora).
+                val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+                if (nm.activeNotifications.any { it.id == Notifier.taskNotifId(id) }) {
+                    val limit = (task.dueAt ?: task.remindAt ?: 0L) + 12 * 3_600_000L
+                    if (System.currentTimeMillis() < limit) ReminderScheduler.scheduleAgain(ctx, id, settings.renotifyMin)
+                    return@async
+                }
+                val n = ReminderScheduler.againCount(ctx, id) + 1
+                ReminderScheduler.setAgainCount(ctx, id, n)
+                show(ctx, task, settings, again = true)
+                if (n < ReminderScheduler.MAX_AGAIN) ReminderScheduler.scheduleAgain(ctx, id, settings.renotifyMin)
+            } else {
+                ReminderScheduler.setAgainCount(ctx, id, 0)
+                show(ctx, task, settings, again = false)
+                LiveProgress.show(ctx, focusTaskId = task.id)
+                ReminderScheduler.scheduleAgain(ctx, id, settings.renotifyMin)
+            }
         }
+    }
+
+    private fun show(ctx: Context, task: Task, settings: com.appnotis.agenda.data.Settings, again: Boolean) {
+        val canFull = runCatching { ctx.getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent() }.getOrDefault(false)
+        if ((task.alarm ?: settings.alarmByDefault) && canFull) Notifier.showAlarm(ctx, task, settings.snoozeMinutes)
+        else Notifier.showReminder(ctx, task, settings.snoozeMinutes, again)
     }
 }
 
