@@ -130,8 +130,17 @@ fun AiLoader(
 ) {
     val dots = remember(density) { lattice(density) }
     val period = when (state) { AiState.SEARCHING -> 2200; AiState.READING -> 1800; AiState.IDLE -> 3200; else -> 1600 }
-    val tr = rememberInfiniteTransition(label = "ai")
-    val t by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(period, easing = LinearEasing), RepeatMode.Restart), label = "t")
+    // Batería: en reposo (IDLE) la luz da dos vueltas al aparecer y se queda quieta; un bucle
+    // infinito aquí redibujaba sin parar mientras la app estaba abierta. Los demás estados son de
+    // trabajo de la IA (duran poco) y sí van en bucle.
+    val t: Float = if (state == AiState.IDLE) {
+        val once = remember { androidx.compose.animation.core.Animatable(0f) }
+        androidx.compose.runtime.LaunchedEffect(Unit) { once.animateTo(2f, tween(period * 2, easing = LinearEasing)) }
+        once.value % 1f
+    } else {
+        val tr = rememberInfiniteTransition(label = "ai")
+        tr.animateFloat(0f, 1f, infiniteRepeatable(tween(period, easing = LinearEasing), RepeatMode.Restart), label = "t").value
+    }
     val a = colors.first(); val b = colors.last()
     val hi = MaterialTheme.colorScheme.onSurface
     // La silueta rellena late suavemente detrás de los puntos para que la forma se lea siempre.
