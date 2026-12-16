@@ -129,6 +129,8 @@ private fun page(ctx: Context, p: BriefPage, index: Int, count: Int) = RemoteVie
     // Puntitos (● ○ ○) solo si hay más de una tarjeta.
     setTextViewText(R.id.brief_dots, if (count > 1) (0 until count).joinToString("") { if (it == index) "●" else "○" } else "")
     setTextViewText(R.id.brief_text, p.text)
+    // Flecha discreta a la derecha: tocarla pasa a la siguiente tarjeta.
+    setViewVisibility(R.id.brief_arrow, if (count > 1) android.view.View.VISIBLE else android.view.View.GONE)
     // Un mensaje largo cabe en dos líneas con letra algo menor; lo corto va en grande.
     val long = p.text.length > 30
     setTextViewTextSize(R.id.brief_text, android.util.TypedValue.COMPLEX_UNIT_SP, if (long) 17f else 22f)
@@ -200,9 +202,9 @@ fun BriefContent(ctx: Context, m: WidgetModel, ai: String?) {
         root.setDisplayedChild(R.id.brief_flipper, shown)
     }
     // Sin fondo: el widget es solo texto sobre el fondo de pantalla. Tocarlo en el centro abre la app
-    // (o, con un aviso, lo que toca: apagar la linterna, la app del banco o el teléfono); en los lados
-    // pasa a la tarjeta anterior o siguiente. Deslizar en horizontal no se puede: ese gesto es del
-    // launcher para cambiar de pantalla.
+    // (o, con un aviso, lo que toca: apagar la linterna, la app del banco o el teléfono); a la derecha,
+    // donde está la flecha, pasa a la siguiente tarjeta (y de la última vuelve a la primera).
+    // Deslizar en horizontal no se puede: ese gesto es del launcher para cambiar de pantalla.
     val tap = when {
         m.mode == WidgetModel.Mode.ALERT -> alertAction(ctx, m.alerts.first())
         m.mode == WidgetModel.Mode.MORNING -> openApp(ctx, MainActivity.TAB_NIGHT)
@@ -211,11 +213,6 @@ fun BriefContent(ctx: Context, m: WidgetModel, ai: String?) {
     Box(GlanceModifier.fillMaxSize()) {
         AndroidRemoteViews(root, GlanceModifier.fillMaxSize())
         Row(GlanceModifier.fillMaxSize()) {
-            if (multi) Box(
-                GlanceModifier.width(72.dp).fillMaxHeight()
-                    .clickable(actionRunCallback<BriefStepAction>(actionParametersOf(BRIEF_STEP to -1)))
-                    .semantics { contentDescription = "Tarjeta anterior" },
-            ) {}
             Box(GlanceModifier.defaultWeight().fillMaxHeight().clickable(tap)) {}
             if (multi) Box(
                 GlanceModifier.width(72.dp).fillMaxHeight()
