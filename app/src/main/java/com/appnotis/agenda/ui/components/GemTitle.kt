@@ -238,7 +238,6 @@ private fun Wordmark(
     val tone = cs.primary
     val toneEnd = lerp(cs.primary, cs.tertiary, 0.35f)
     val ink = Nx.Text
-    val dark = cs.background.luminance() < 0.5f
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val layout = remember(style) { measurer.measure(WORD, style) }
@@ -339,7 +338,6 @@ private fun Wordmark(
             drawCircle(Brush.radialGradient(listOf(tone.copy(alpha = 0.55f * st), Color.Transparent), at, r * 2.2f), r * 2.2f, at)
             withTransform({ rotate(dg * 300f, at) }) {
                 drawPath(starPath(at, r), tone.copy(alpha = st))
-                drawPath(starPath(at, r * 0.42f), (if (dark) Color.White else lerp(tone, Color.White, 0.75f)).copy(alpha = st))
             }
         }
     }
