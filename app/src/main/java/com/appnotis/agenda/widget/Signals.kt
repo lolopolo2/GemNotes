@@ -103,9 +103,25 @@ object Signals {
         return Morning(p.getLong("morningSince", now), until)
     }
 
+    /**
+     * Pantalla apagada. Si ya contaba como "dormido" (no has desbloqueado desde entonces), no se toca:
+     * mirar la hora en la pantalla de bloqueo y volver a apagarla no reinicia la noche.
+     */
     fun onScreenOff(ctx: Context) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong("lastOff", System.currentTimeMillis()).apply()
+        val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (p.getLong("lastOff", 0) > 0) return
+        p.edit().putLong("lastOff", System.currentTimeMillis()).apply()
+    }
+
+    /**
+     * Respaldo por si se pierde el aviso de desbloqueo: si contaba como dormido pero la pantalla está
+     * encendida y desbloqueada, es que ya estás delante.
+     */
+    fun checkPresent(ctx: Context) {
+        if (asleepSince(ctx) == null) return
+        val power = ctx.getSystemService(android.os.PowerManager::class.java)
+        val lock = ctx.getSystemService(android.app.KeyguardManager::class.java)
+        if (power?.isInteractive == true && lock?.isKeyguardLocked == false) onUserPresent(ctx)
     }
 
     /** Desde cuándo está la pantalla apagada (null si está encendida): lo que llegue va al buzón nocturno. */
@@ -140,6 +156,7 @@ object Signals {
         // Resumen rápido con reglas al momento; Gemini Nano lo rehace en cuanto abres la app.
         AppNotisApp.scope.launch {
             val notes = com.appnotis.agenda.digest.NightDigest.inbox(app, since)
+            android.util.Log.i("Signals", "Buenos días: ${notes.size} avisos desde ${java.util.Date(since)}")
             com.appnotis.agenda.digest.NightDigest.save(app, com.appnotis.agenda.digest.DigestBuilder.heuristic(since, now, notes))
             com.appnotis.agenda.digest.NightDigest.clearInbox(app)
             refresh(app)

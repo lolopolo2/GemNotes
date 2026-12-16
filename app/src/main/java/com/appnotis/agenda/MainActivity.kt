@@ -120,6 +120,12 @@ class MainActivity : ComponentActivity() {
         setContent { AppNotisTheme { Root(vm, pendingIntent) { pendingIntent = null } } }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Abrir la app es estar despierto: si se perdió el aviso de desbloqueo, la mañana empieza ya.
+        com.appnotis.agenda.widget.Signals.checkPresent(this)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         pendingIntent = intent

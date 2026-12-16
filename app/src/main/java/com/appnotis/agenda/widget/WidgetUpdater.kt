@@ -54,6 +54,7 @@ object WidgetUpdater {
     }
 
     suspend fun refresh(ctx: Context) {
+        Signals.checkPresent(ctx)
         if (!hasWidgets(ctx)) return
         // Recién arrancada la app, el calendario aún no se ha leído: se lee antes de pintar para no
         // enseñar un día sin sus eventos.

@@ -39,13 +39,17 @@ class NotisListenerService : NotificationListenerService() {
         Log.i(TAG, "Listener conectado")
         instance = this
         screenshots = ScreenshotWatcher(applicationContext).also { it.start() }
+        // Exportado a propósito: USER_PRESENT lo envía SystemUI (otra app), y con NOT_EXPORTED no llegaba
+        // nunca. Son acciones protegidas: solo el sistema puede enviarlas, así que nadie más puede fingirlas.
         runCatching {
             registerReceiver(screen, android.content.IntentFilter().apply {
                 addAction(android.content.Intent.ACTION_SCREEN_OFF)
                 addAction(android.content.Intent.ACTION_USER_PRESENT)
                 addAction(android.content.Intent.ACTION_SCREEN_ON)
-            }, RECEIVER_NOT_EXPORTED)
+            }, RECEIVER_EXPORTED)
         }
+        // Por si el desbloqueo pasó mientras no escuchábamos.
+        Signals.checkPresent(applicationContext)
     }
 
     override fun onListenerDisconnected() {
@@ -65,6 +69,8 @@ class NotisListenerService : NotificationListenerService() {
         // Llamadas perdidas y avisos del banco: al widget (solo en memoria; se quitan al quitar la notificación).
         if (settings.alertsInWidget) AlertDetector.find(sbn.packageName, label(sbn.packageName), sbn.notification, sbn.postTime)
             ?.let { Signals.addAlert(applicationContext, it.copy(key = sbn.key)) }
+        // Si en realidad ya estás usando el móvil (se perdió el aviso de desbloqueo), empieza la mañana ahora.
+        Signals.checkPresent(applicationContext)
         // Con la pantalla apagada, todo aviso va al buzón nocturno para el resumen al despertar.
         if (settings.nightDigest && Signals.asleepSince(applicationContext) != null) collectNight(sbn)
         // En builds de depuración aceptamos también "adb shell cmd notification post" para probar.
