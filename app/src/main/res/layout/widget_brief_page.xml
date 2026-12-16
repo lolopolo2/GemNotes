@@ -25,6 +25,14 @@
             android:fontFamily="sans-serif-medium" android:textSize="14sp"
             android:textColor="@color/brief_label"
             android:shadowColor="#80000000" android:shadowRadius="8" android:shadowDy="1" />
+        <!-- Puntitos: en qué tarjeta estás (toca a la izquierda o a la derecha para pasar). -->
+        <TextView
+            android:id="@+id/brief_dots"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:maxLines="1" android:textSize="8sp" android:letterSpacing="0.35"
+            android:textColor="@color/brief_label" android:alpha="0.75"
+            android:shadowColor="#80000000" android:shadowRadius="6" android:shadowDy="1" />
     </LinearLayout>
 
     <TextView

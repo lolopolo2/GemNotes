@@ -8,6 +8,8 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
+import androidx.glance.appwidget.AndroidRemoteViews
+import android.widget.RemoteViews
 import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
@@ -65,7 +67,7 @@ fun SquareContent(ctx: Context, m: WidgetModel, expressive: Boolean) {
             when (m.mode) {
                 WidgetModel.Mode.CODE -> SCode(m)
                 WidgetModel.Mode.ALERT -> SAlert(ctx, m)
-                WidgetModel.Mode.MORNING -> SMorning(m)
+                WidgetModel.Mode.MORNING -> SMorning(ctx, m)
                 WidgetModel.Mode.NEXT -> if (m.focus != null) SNext(ctx, m, expressive) else SClosed(m)
                 WidgetModel.Mode.CLOSED -> SClosed(m)
             }
@@ -154,10 +156,33 @@ private fun ColumnScope.SNext(ctx: Context, m: WidgetModel, expressive: Boolean)
     Text(f.title, maxLines = 2, style = TextStyle(color = c.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium))
     val sub = listOfNotNull(f.relative?.takeIf { !f.overdue }, f.location).joinToString(" · ")
         .ifEmpty { if (m.total > 0) m.progressLabel() else "" }
-    if (sub.isNotEmpty()) {
+    // La línea de abajo se alterna (con un fundido) con lo que viene después, si lo hay hoy.
+    val after = m.next.firstOrNull { it.isToday }?.let { n -> "Después · " + listOfNotNull(n.time, n.title).joinToString(" ") }
+    val lines = listOf(sub, after.orEmpty()).filter { it.isNotEmpty() }
+    if (lines.isNotEmpty()) {
         Spacer(GlanceModifier.height(2.dp))
-        SSub(sub)
+        if (lines.size > 1) SFlip(ctx, lines, big = false, GlanceModifier.fillMaxWidth()) else SSub(lines.first())
     }
+}
+
+/**
+ * Texto que va rotando con un fundido dentro del 2×2. Glance no sabe animar, así que es un
+ * ViewFlipper normal (RemoteViews) metido en el widget: lo anima el launcher, sin gastar batería.
+ */
+@Composable
+private fun SFlip(ctx: Context, lines: List<String>, big: Boolean, modifier: GlanceModifier) {
+    val root = RemoteViews(ctx.packageName, R.layout.widget_square_flip)
+    root.removeAllViews(R.id.sq_flipper)
+    lines.forEach { t ->
+        root.addView(
+            R.id.sq_flipper,
+            RemoteViews(ctx.packageName, if (big) R.layout.widget_square_line else R.layout.widget_square_sub).apply {
+                setTextViewText(R.id.sq_line, t)
+                if (big) setTextViewTextSize(R.id.sq_line, android.util.TypedValue.COMPLEX_UNIT_SP, if (t.length > 40) 15f else 17f)
+            },
+        )
+    }
+    AndroidRemoteViews(root, modifier)
 }
 
 @Composable
@@ -220,16 +245,20 @@ private fun ColumnScope.SAlert(ctx: Context, m: WidgetModel) {
 }
 
 @Composable
-private fun ColumnScope.SMorning(m: WidgetModel) {
+private fun ColumnScope.SMorning(ctx: Context, m: WidgetModel) {
     val c = GlanceTheme.colors
     val d = m.digest
     SLabel(listOfNotNull("Mientras dormías", m.slept).joinToString(" · "))
     Spacer(GlanceModifier.height(8.dp))
-    Text(
-        d?.headline ?: m.morning.firstOrNull()?.text ?: "Noche tranquila", maxLines = 3,
-        style = TextStyle(color = c.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold),
-    )
-    Spacer(GlanceModifier.defaultWeight())
+    // El titular y luego cada punto importante de la noche, pasando solos con un fundido.
+    val head = d?.headline ?: m.morning.firstOrNull()?.text ?: "Noche tranquila"
+    val lines = listOf(head) + (d?.points.orEmpty().take(3).map { "${it.app}: ${it.text}" })
+    if (lines.size > 1) {
+        SFlip(ctx, lines, big = true, GlanceModifier.fillMaxWidth().defaultWeight())
+    } else {
+        Text(head, maxLines = 3, style = TextStyle(color = c.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold))
+        Spacer(GlanceModifier.defaultWeight())
+    }
     val foot = listOfNotNull(
         d?.total?.takeIf { it > 0 }?.let { "$it avisos" },
         if (d?.byNano == true) "Gemini Nano" else null,

@@ -46,6 +46,13 @@ object WidgetUpdater {
         scheduleNext(app)
     }
 
+    /** Redibuja solo un widget (el 4×1 al pasar de tarjeta), sea un «De un vistazo» o un GemNotes en una fila. */
+    suspend fun updateBrief(ctx: Context, id: androidx.glance.GlanceId) {
+        val brief = runCatching { GlanceAppWidgetManager(ctx).getGlanceIds(BriefWidget::class.java).contains(id) }.getOrDefault(true)
+        runCatching { if (brief) BriefWidget().update(ctx, id) else GemWidget().update(ctx, id) }
+            .onFailure { Log.w(TAG, "No pude pasar de tarjeta", it) }
+    }
+
     suspend fun refresh(ctx: Context) {
         if (!hasWidgets(ctx)) return
         // Recién arrancada la app, el calendario aún no se ha leído: se lee antes de pintar para no
