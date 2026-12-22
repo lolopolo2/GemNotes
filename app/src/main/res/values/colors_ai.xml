@@ -5,7 +5,4 @@
     <!-- Widget 4×1 transparente: blanco con sombra, como la línea "De un vistazo" de Pixel. -->
     <color name="brief_text">#FFFFFFFF</color>
     <color name="brief_label">#E0FFFFFF</color>
-    <!-- Texto que rota dentro del 2×2 (lo mismo que onSurface / onSurfaceVariant del tema dinámico). -->
-    <color name="sq_text">@android:color/system_neutral1_900</color>
-    <color name="sq_sub">@android:color/system_neutral2_700</color>
 </resources>

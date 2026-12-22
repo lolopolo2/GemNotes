@@ -1,15 +1,48 @@
 package com.appnotis.agenda.data
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import java.util.UUID
 
-/** De dónde salió una tarea o sugerencia. */
+/** De dónde salió una tarea. (NOTIFICATION y SCREENSHOT solo quedan en tareas antiguas.) */
 @Serializable
 enum class Origin(val label: String) {
     MANUAL("Escrito por ti"),
-    NOTIFICATION("Detectado en un mensaje"),
-    SCREENSHOT("Detectado en una captura"),
+    VOICE("Dictado por ti"),
     SHARE("Compartido contigo"),
+    NOTIFICATION("De un mensaje"),
+    SCREENSHOT("De una captura"),
+}
+
+/** Cada cuánto se repite una tarea. Al marcarla como hecha se crea sola la siguiente. */
+@Serializable
+enum class Repeat(val label: String) {
+    DAILY("Cada día"),
+    WEEKDAYS("De lunes a viernes"),
+    WEEKLY("Cada semana"),
+    MONTHLY("Cada mes"),
+    YEARLY("Cada año");
+
+    /** El primer día después de [d] en que vuelve a tocar. */
+    fun next(d: LocalDate): LocalDate = when (this) {
+        DAILY -> d.plusDays(1)
+        WEEKDAYS -> firstWeekday(d.plusDays(1))
+        WEEKLY -> d.plusWeeks(1)
+        MONTHLY -> d.plusMonths(1)
+        YEARLY -> d.plusYears(1)
+    }
+
+    companion object {
+        fun firstWeekday(d: LocalDate): LocalDate = when (d.dayOfWeek) {
+            DayOfWeek.SATURDAY -> d.plusDays(2)
+            DayOfWeek.SUNDAY -> d.plusDays(1)
+            else -> d
+        }
+    }
 }
 
 @Serializable
@@ -17,8 +50,10 @@ data class Task(
     val id: String = UUID.randomUUID().toString(),
     val title: String,
     val note: String? = null,
-    /** Momento del evento (epoch ms). null = sin hora concreta. */
+    /** Momento de la tarea (epoch ms). null = sin fecha: sale siempre hasta que la hagas. */
     val dueAt: Long? = null,
+    /** Tiene día pero no hora: [dueAt] es el final de ese día (así no cuenta como atrasada hasta mañana). */
+    val noTime: Boolean = false,
     /** Minutos de antelación con los que avisar. */
     val remindBeforeMin: Int = 0,
     val location: String? = null,
@@ -30,63 +65,27 @@ data class Task(
     val snoozedUntil: Long? = null,
     /** true = alarma a pantalla completa; false = notificación; null = lo que digan los ajustes. */
     val alarm: Boolean? = null,
+    val repeat: Repeat? = null,
+    /** El evento de Google Calendar que Ango creó para esta tarea (null = no está en el calendario). */
+    val calendarEventId: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
 ) {
-    /** Instante en el que debe sonar el aviso. */
-    val remindAt: Long? get() = snoozedUntil ?: dueAt?.let { it - remindBeforeMin * 60_000L }
+    /** Instante en el que debe sonar el aviso. Sin hora: a las 9:00 de su día. */
+    val remindAt: Long?
+        get() = snoozedUntil ?: dueAt?.let {
+            if (noTime) Fmt.date(it).atTime(MORNING).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            else it - remindBeforeMin * 60_000L
+        }
+
+    companion object {
+        val MORNING: LocalTime = LocalTime.of(9, 0)
+    }
 }
 
 @Serializable
-enum class SuggestionStatus { PENDING, ACCEPTED, DISMISSED }
-
-/** Algo que la IA cree que deberías apuntar. Tú decides si se crea. */
-@Serializable
-data class Suggestion(
-    val id: String = UUID.randomUUID().toString(),
-    val title: String,
-    val dueAt: Long? = null,
-    val remindBeforeMin: Int = 15,
-    val location: String? = null,
-    val summary: String? = null,
-    val origin: Origin,
-    val sourceApp: String? = null,
-    val sender: String? = null,
-    val originalText: String,
-    val imageUri: String? = null,
-    /** true cuando Gemini Nano ha revisado la propuesta (no solo las reglas locales). */
-    val byNano: Boolean = false,
-    val status: SuggestionStatus = SuggestionStatus.PENDING,
-    val createdAt: Long = System.currentTimeMillis(),
-)
-
-/** Captura de pantalla analizada (estilo "Pixel Screenshots"). */
-@Serializable
-data class Capture(
-    val id: String = UUID.randomUUID().toString(),
-    val uri: String,
-    val takenAt: Long,
-    val ocrText: String = "",
-    val title: String? = null,
-    val summary: String? = null,
-    val category: String? = null,
-    val byNano: Boolean = false,
-    val suggestionId: String? = null,
-)
-
-@Serializable
 data class Settings(
-    val listenEnabled: Boolean = true,
-    /** Paquetes cuyas notificaciones se analizan. Vacío = apps de mensajería por defecto. */
-    val watchedApps: Set<String> = DEFAULT_WATCHED_APPS,
-    /** Capturas inteligentes. Apagado por defecto: de momento no se usan. */
-    val screenshotsEnabled: Boolean = false,
-    /** Live Update del progreso del día. Apagado por defecto (el widget ocupa su lugar). */
-    val liveEnabled: Boolean = false,
-    /** Cuánto tiempo se queda visible el Live Update si no lo quitas (segundos). */
-    val liveUpdateSeconds: Int = 600,
-    /** Cada cuántas horas aparece solo para recordarte lo que queda (0 = nunca). */
-    val liveEveryHours: Int = 2,
-    val defaultRemindBeforeMin: Int = 15,
+    /** Si tienes algo sin hacer y no has usado la app en estas horas, te lo recuerda (0 = nunca). */
+    @SerialName("liveEveryHours") val nudgeEveryHours: Int = 2,
     val snoozeMinutes: Int = 10,
     /** Si quitas un aviso sin marcar «Hecho», vuelve a avisar pasados estos minutos (0 = nunca; hasta 3 veces). */
     val renotifyMin: Int = 30,
@@ -94,46 +93,42 @@ data class Settings(
     val themeColor: String = "system",
     /** Avisar como alarma a pantalla completa en lugar de notificación (por defecto en tareas nuevas). */
     val alarmByDefault: Boolean = false,
-    /** Versión de la lista de apps (para migrar ajustes antiguos). */
-    val appsVersion: Int = 1,
-    /** Versión de los interruptores de funciones (para apagar una vez lo que ya no se usa). */
-    val featuresVersion: Int = 0,
-    /** Estilo de los widgets: "refinado" o "expressive". */
-    val widgetStyle: String = "refinado",
-    /** Enseñar en el widget los códigos de verificación que lleguen (solo en memoria, caducan solos). */
+    /** Enseñar en el widget los códigos de verificación del correo y del banco (solo en memoria, caducan solos). */
     val codesInWidget: Boolean = true,
-    /** Guardar (en local) lo que llega con el móvil sin usar y resumirlo al despertar. */
-    val nightDigest: Boolean = true,
+    /** También los códigos que llegan por SMS. Apagado: la app de mensajes no se lee. */
+    val smsCodes: Boolean = false,
     /** Enseñar en el widget avisos importantes: llamadas perdidas, el banco, la linterna encendida, batería muy baja. */
     val alertsInWidget: Boolean = true,
-    /** Leer (solo lectura, en local) los eventos de hoy y mañana del calendario del móvil. Necesita READ_CALENDAR. */
+    /** Leer en local los eventos del calendario del móvil. Necesita READ_CALENDAR. */
     val calendar: Boolean = false,
-    /** Guardar el historial de planes detectados (los que aceptaste o ignoraste). */
-    val planHistory: Boolean = true,
-) {
-    companion object {
-        /** Por ahora solo WhatsApp activado; el resto se puede activar en Ajustes. */
-        val DEFAULT_WATCHED_APPS = setOf("com.whatsapp", "com.whatsapp.w4b")
-        const val APPS_VERSION = 2
-        const val FEATURES_VERSION = 2
-
-        /** Apps de mensajería que se pueden leer (se muestran las instaladas). */
-        val KNOWN_APPS = listOf(
-            "com.whatsapp", "com.whatsapp.w4b", "com.instagram.android", "com.instagram.barcelona",
-            "org.telegram.messenger", "org.thunderdog.challegram", "com.google.android.apps.messaging",
-            "com.facebook.orca", "org.thoughtcrime.securesms", "com.google.android.gm", "com.microsoft.office.outlook",
-            "com.discord", "com.Slack", "com.microsoft.teams", "com.google.android.apps.dynamite",
-            "com.snapchat.android", "com.zhiliaoapp.musically", "com.twitter.android", "com.linkedin.android",
-        )
-    }
-}
+    /** Apuntar también en Google Calendar todo lo nuevo que tenga fecha. Necesita WRITE_CALENDAR. */
+    val calendarAlways: Boolean = false,
+    /** En qué calendario se apunta (null = el principal de tu cuenta de Google). */
+    val calendarId: Long? = null,
+)
 
 @Serializable
 data class AppState(
     val tasks: List<Task> = emptyList(),
-    val suggestions: List<Suggestion> = emptyList(),
-    val captures: List<Capture> = emptyList(),
     val settings: Settings = Settings(),
-    /** Huellas de mensajes ya analizados, para no repetir. */
-    val seenKeys: List<String> = emptyList(),
 )
+
+/** Los grupos en que se reparten las tareas: hoy, atrasadas y sin fecha. */
+object Agenda {
+    /** Lo de hoy (hecho o no), por hora; lo que no tiene hora, al final. */
+    fun today(tasks: List<Task>): List<Task> =
+        tasks.filter { Fmt.isToday(it.dueAt) || (it.dueAt == null && it.done && Fmt.isToday(it.doneAt)) }
+            .sortedWith(compareBy<Task>({ it.dueAt ?: Long.MAX_VALUE }, { it.createdAt }))
+
+    /** Lo que se quedó sin hacer en días anteriores. */
+    fun overdue(tasks: List<Task>): List<Task> {
+        val today = LocalDate.now()
+        return tasks.filter { !it.done && it.dueAt != null && Fmt.date(it.dueAt).isBefore(today) }.sortedBy { it.dueAt }
+    }
+
+    fun undated(tasks: List<Task>): List<Task> =
+        tasks.filter { !it.done && it.dueAt == null }.sortedByDescending { it.createdAt }
+
+    /** Todo lo que espera algo de ti ahora: atrasado, de hoy y sin fecha. */
+    fun open(tasks: List<Task>): List<Task> = overdue(tasks) + today(tasks).filter { !it.done } + undated(tasks)
+}

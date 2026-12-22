@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,15 +64,13 @@ import com.appnotis.agenda.ai.TaskDraft
 import com.appnotis.agenda.data.AppState
 import com.appnotis.agenda.data.Fmt
 import com.appnotis.agenda.data.Origin
-import com.appnotis.agenda.data.SuggestionStatus
 import com.appnotis.agenda.data.Task
-import com.appnotis.agenda.notify.LiveProgress
+import com.appnotis.agenda.data.Agenda
 import com.appnotis.agenda.ui.components.sparkleBurst
 import com.appnotis.agenda.ui.components.GlassCard
 import com.appnotis.agenda.ui.components.Pill
 import com.appnotis.agenda.ui.components.ProgressRing
 import com.appnotis.agenda.ui.components.Sparkle
-import com.appnotis.agenda.ui.components.geminiGlow
 import com.appnotis.agenda.ui.components.softShadow
 import com.appnotis.agenda.ui.components.pressScale
 import com.appnotis.agenda.ui.components.enterUp
@@ -86,27 +85,27 @@ fun TodayScreen(
     contentPadding: PaddingValues,
     onToggle: (Task) -> Unit,
     onEdit: (Task) -> Unit,
-    onOpenSuggestions: () -> Unit,
+    onAdd: () -> Unit,
     setupNeeded: Boolean = false,
     onSetup: () -> Unit = {},
 ) {
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now(zone)
-    val todayTasks = LiveProgress.todayTasks(state.tasks)
+    val todayTasks = Agenda.today(state.tasks)
     val pendingToday = todayTasks.filter { !it.done }
     val doneToday = todayTasks.count { it.done }
     val next = pendingToday.firstOrNull()
-    val pendingSuggestions = state.suggestions.count { it.status == SuggestionStatus.PENDING }
 
     // Eventos del calendario (solo si lo activaste en Ajustes): lo que queda de hoy y lo de mañana.
-    val events by com.appnotis.agenda.calendar.CalendarRepo.events.collectAsState()
+    val allEvents by com.appnotis.agenda.calendar.CalendarRepo.events.collectAsState()
+    val events = com.appnotis.agenda.calendar.CalendarRepo.unclaimed(allEvents, state.tasks)
     val nowMs = System.currentTimeMillis()
     val calToday = events.filter { it.date == today && (it.allDay || it.end > nowMs) }
     val calTomorrow = events.filter { it.date == today.plusDays(1) }
     val tomorrow = state.tasks.filter { !it.done && it.dueAt != null && Fmt.date(it.dueAt) == today.plusDays(1) }.sortedBy { it.dueAt }
     val later = state.tasks.filter { !it.done && it.dueAt != null && Fmt.date(it.dueAt).isAfter(today.plusDays(1)) }.sortedBy { it.dueAt }
-    val overdue = state.tasks.filter { !it.done && it.dueAt != null && Fmt.date(it.dueAt).isBefore(today) }.sortedBy { it.dueAt }
-    val undated = state.tasks.filter { !it.done && it.dueAt == null && it !in todayTasks }.sortedByDescending { it.createdAt }
+    val overdue = Agenda.overdue(state.tasks)
+    val undated = Agenda.undated(state.tasks)
     val doneOther = state.tasks.filter { it.done && it !in todayTasks }.sortedByDescending { it.doneAt ?: 0 }.take(20)
     var showDone by remember { mutableStateOf(false) }
 
@@ -116,7 +115,7 @@ fun TodayScreen(
 
     ) {
         item {
-            // Cabecera: «GemNotes» (la G la dibuja una estrella) y debajo la hora en vivo y la fecha.
+            // Cabecera: «Ango» y debajo la hora en vivo y la fecha.
             val clock by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
                 while (true) {
                     value = System.currentTimeMillis()
@@ -124,7 +123,7 @@ fun TodayScreen(
                 }
             }
             Column(Modifier.padding(top = 14.dp, bottom = 8.dp)) {
-                com.appnotis.agenda.ui.components.GemNotesTitle()
+                com.appnotis.agenda.ui.components.AngoTitle()
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.enterUp(0), verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -202,33 +201,13 @@ fun TodayScreen(
                         )
                         Text(
                             when {
-                                next != null -> "Siguiente: ${next.title}${next.dueAt?.let { " · ${Fmt.time(it)}" } ?: ""}"
+                                next != null -> "Siguiente: ${next.title}${Fmt.due(next, false)?.let { " · $it" } ?: ""}"
                                 todayTasks.isEmpty() && calToday.isNotEmpty() -> calToday.first().let { e -> "En tu calendario: ${e.title}" + if (e.allDay) "" else " · ${Fmt.time(e.begin)}" }
-                                todayTasks.isEmpty() -> "Escribe abajo lo que necesites recordar"
+                                todayTasks.isEmpty() -> "Toca Planes para apuntar algo"
                                 else -> "$doneToday de ${todayTasks.size} completadas"
                             },
                             style = MaterialTheme.typography.bodySmall, color = Nx.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                }
-                if (pendingSuggestions > 0) {
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(50))
-                            .background(MaterialTheme.colorScheme.primaryContainer)
-                            .clickable(onClick = onOpenSuggestions)
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Sparkle(size = 16.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            if (pendingSuggestions == 1) "1 plan detectado en tus mensajes" else "$pendingSuggestions planes detectados",
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
-                        )
-                        Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -236,8 +215,8 @@ fun TodayScreen(
 
         if (setupNeeded) item {
             GlassCard(Modifier.fillMaxWidth().enterUp(2).clickable(onClick = onSetup), tint = Nx.Amber, corner = 20.dp, padding = 14.dp) {
-                Text("Termina de configurar GemNotes", style = MaterialTheme.typography.titleSmall, color = Nx.Text)
-                Text("Faltan permisos para leer mensajes, avisarte o mostrar la barra en vivo. Toca para revisarlos.", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
+                Text("Termina de configurar Ango", style = MaterialTheme.typography.titleSmall, color = Nx.Text)
+                Text("Faltan permisos para poder avisarte a tiempo. Toca para revisarlos.", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
             }
         }
         if (calToday.isNotEmpty() || calTomorrow.isNotEmpty()) {
@@ -279,7 +258,7 @@ fun TodayScreen(
             if (showDone) items(doneOther, key = { it.id }) { TaskRow(it, false, onToggle, onEdit, showDay = true, modifier = Modifier.animateItem(placementSpec = TaskPlacement)) }
         }
         if (state.tasks.isEmpty()) {
-            item { EmptyHint() }
+            item { EmptyHint(onAdd) }
         }
     }
 }
@@ -322,13 +301,13 @@ private fun EventRow(e: com.appnotis.agenda.calendar.CalendarRepo.Event, tomorro
 }
 
 @Composable
-private fun EmptyHint() {
-    GlassCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+private fun EmptyHint(onAdd: () -> Unit) {
+    GlassCard(Modifier.fillMaxWidth().padding(top = 8.dp).clickable(onClick = onAdd)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             com.appnotis.agenda.ui.components.Gemi(size = 60.dp)
             Spacer(Modifier.width(10.dp))
             Column {
-                Text("Cuéntale a Nano qué tienes que hacer", style = MaterialTheme.typography.titleSmall, color = Nx.Text)
+                Text("Dile a Ango qué no quieres olvidar", style = MaterialTheme.typography.titleSmall, color = Nx.Text)
                 Text(
                     "“Recuérdame ponerme a estudiar a partir de las 2 y comprar pan a las 7”",
                     style = MaterialTheme.typography.bodySmall, color = Nx.TextDim,
@@ -356,7 +335,6 @@ fun TaskRow(task: Task, isNext: Boolean, onToggle: (Task) -> Unit, onEdit: (Task
             .taskMotion(task.id, task.createdAt)
             .fillMaxWidth()
             .pressScale(press, 0.97f)
-            .geminiGlow(active = isNext, corner = 24.dp, glow = 6.dp, width = 1.dp, speedMs = 6000, alpha = 0.8f)
             .then(if (task.done) Modifier else Modifier.softShadow(shape, 3.dp))
             .clip(shape)
             .background(bg)
@@ -377,20 +355,19 @@ fun TaskRow(task: Task, isNext: Boolean, onToggle: (Task) -> Unit, onEdit: (Task
             )
             val sub = listOfNotNull(
                 task.location,
-                when (task.origin) {
-                    Origin.MANUAL -> null
-                    Origin.NOTIFICATION -> task.sourceApp?.let { "De $it" } ?: task.origin.label
-                    else -> task.origin.label
-                },
+                task.repeat?.label,
+                if (task.alarm == true) "Alarma" else null,
+                if (task.calendarEventId != null) "Google Calendar" else null,
+                task.sourceApp?.let { "De $it" },
                 if (task.snoozedUntil != null && !task.done) "Pospuesta a las ${Fmt.time(task.snoozedUntil)}" else null,
             ).joinToString(" · ")
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = Nx.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        task.dueAt?.let {
+        Fmt.due(task, showDay)?.let {
             Spacer(Modifier.width(8.dp))
             Pill(color = if (isNext) Nx.SoftBlue else Nx.Ink, filled = isNext) {
                 Text(
-                    if (showDay) Fmt.dayTime(it) else Fmt.time(it),
+                    it,
                     style = MaterialTheme.typography.labelMedium,
                     color = if (isNext) Nx.OnAccent else Nx.TextDim,
                     fontWeight = FontWeight.SemiBold,
@@ -452,14 +429,19 @@ private fun CheckCircle(done: Boolean, onClick: () -> Unit) {
 /** Hoja para editar una tarea existente. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TaskEditSheet(task: Task, onDismiss: () -> Unit, onSave: (Task) -> Unit, onDelete: (Task) -> Unit, onToggle: (Task) -> Unit) {
-    var draft by remember(task.id) { mutableStateOf(TaskDraft(task.title, task.dueAt, task.remindBeforeMin, task.location, task.alarm)) }
+fun TaskEditSheet(task: Task, onDismiss: () -> Unit, onSave: (Task, Boolean) -> Unit, onDelete: (Task) -> Unit, onToggle: (Task) -> Unit) {
+    var draft by remember(task.id) {
+        mutableStateOf(TaskDraft(task.title, task.dueAt, task.noTime, task.remindBeforeMin, task.location, task.alarm, task.repeat, task.calendarEventId != null))
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(
+            Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Sparkle(size = 16.dp)
                 Spacer(Modifier.width(8.dp))
@@ -476,7 +458,13 @@ fun TaskEditSheet(task: Task, onDismiss: () -> Unit, onSave: (Task) -> Unit, onD
                 OutlinedButton(onClick = { onToggle(task); onDismiss() }) { Text(if (task.done) "Reabrir" else "Hecha") }
                 Spacer(Modifier.weight(1f))
                 GradientButton("Guardar") {
-                    onSave(task.copy(title = draft.title.ifBlank { task.title }, dueAt = draft.dueAt, remindBeforeMin = draft.remindBeforeMin, location = draft.location, alarm = draft.alarm))
+                    onSave(
+                        task.copy(
+                            title = draft.title.ifBlank { task.title }, dueAt = draft.dueAt, noTime = draft.noTime, remindBeforeMin = draft.remindBeforeMin,
+                            location = draft.location, alarm = draft.alarm, repeat = draft.repeat,
+                        ),
+                        draft.calendar,
+                    )
                     onDismiss()
                 }
             }

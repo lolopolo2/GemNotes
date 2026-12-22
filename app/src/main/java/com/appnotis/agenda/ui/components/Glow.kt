@@ -21,9 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import kotlinx.coroutines.launch
@@ -46,118 +44,16 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.appnotis.agenda.ui.theme.Nx
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
 
-/** Estado de desenfoque compartido: lo que hay detrás de barras y píldoras. */
-val LocalHaze = staticCompositionLocalOf<HazeState?> { null }
 
 /**
- * Fondo con el color del sistema y unas manchas suaves del tema (primario, terciario)
- * que se mueven muy despacio. Todo lo que hay dentro sirve de fuente para el desenfoque.
+ * Fondo de las pantallas: el color liso del sistema.
  */
 @Composable
-fun AuroraBackground(modifier: Modifier = Modifier, intensity: Float = 1f, haze: HazeState? = null, content: @Composable BoxScope.() -> Unit) {
-    // Fondo liso (estilo Material plano): nada de manchas ni desenfoque detrás.
-    Box(modifier.background(Nx.Bg)) {
-        CompositionLocalProvider(LocalHaze provides null) { content() }
-    }
+fun AuroraBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    Box(modifier.background(Nx.Bg), content = content)
 }
 
-/** Marca el contenido como "lo que se ve detrás" del cristal esmerilado. */
-fun Modifier.frostSource(state: HazeState?): Modifier = if (state == null) this else this.hazeSource(state, zIndex = 1f)
-
-/**
- * Cristal esmerilado real (desenfoque de lo que hay detrás + tinte del tema),
- * como las barras y paneles de Android. Si no hay estado de desenfoque, usa un velo.
- */
-@OptIn(ExperimentalHazeMaterialsApi::class)
-fun Modifier.frosted(shape: Shape, tint: Color? = null): Modifier = composed {
-    val state = LocalHaze.current
-    val base = tint ?: MaterialTheme.colorScheme.surfaceContainer
-    val m = this.clip(shape)
-    if (state != null) m.hazeEffect(state, style = HazeMaterials.thin(base))
-    else m.background(Nx.Float)
-}
-
-/** Degradado cónico cuyo ángulo giramos sin mover la forma. */
-private class RotatingSweep(private val angle: Float, private val c: Offset, private val colors: List<Color>) : ShaderBrush() {
-    override fun createShader(size: Size): Shader {
-        val shader = android.graphics.SweepGradient(c.x, c.y, colors.map { it.toArgb() }.toIntArray(), null)
-        shader.setLocalMatrix(android.graphics.Matrix().apply { setRotate(angle, c.x, c.y) })
-        return shader
-    }
-}
-
-/** Borde con degradado Gemini que gira, con halo suave alrededor (solo para lo que hace la IA). */
-fun Modifier.geminiGlow(
-    active: Boolean = true,
-    corner: Dp = 24.dp,
-    width: Dp = 1.5.dp,
-    glow: Dp = 10.dp,
-    speedMs: Int = 4000,
-    alpha: Float = 1f,
-): Modifier = composed {
-    // Solo brilla mientras la IA está pensando (giro rápido); en reposo, nada de reflejos.
-    if (!active || speedMs > 2000) return@composed this
-    // Batería: el brillo da dos vueltas y, mientras gira, se desvanece suavemente hasta
-    // desaparecer (nada de quedarse congelado). Solo gira sin parar mientras la IA está
-    // "pensando" (velocidades rápidas).
-    val spin = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
-    val fade = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
-    val endless = speedMs <= 2000
-    androidx.compose.runtime.LaunchedEffect(endless, speedMs) {
-        if (endless) {
-            fade.animateTo(1f, tween(300))
-            while (true) spin.animateTo(spin.value + 360f, tween(speedMs, easing = LinearEasing))
-        } else {
-            fade.snapTo(1f)
-            kotlinx.coroutines.coroutineScope {
-                launch { spin.animateTo(spin.value + 720f, tween(speedMs * 2, easing = LinearEasing)) }
-                launch {
-                    kotlinx.coroutines.delay(speedMs * 6L / 5)
-                    fade.animateTo(0f, tween(speedMs * 4 / 5, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-                }
-            }
-        }
-    }
-    val angle = spin.value
-    val fadeK = fade.value
-    if (fadeK <= 0f) return@composed this
-    val haloAlpha = (if (Nx.isDark) 0.16f else 0.10f) * fadeK
-    val alpha = alpha * fadeK
-    val loop = Nx.geminiLoop
-    this.drawWithContent {
-        val r = corner.toPx()
-        val brush = RotatingSweep(angle, center, loop)
-        val glowPx = glow.toPx()
-        val steps = 6
-        for (i in steps downTo 1) {
-            val g = glowPx * i / steps
-            drawRoundRect(
-                brush = brush,
-                topLeft = Offset(-g, -g),
-                size = Size(size.width + 2 * g, size.height + 2 * g),
-                cornerRadius = CornerRadius(r + g, r + g),
-                style = Stroke(glowPx / steps * 1.6f),
-                alpha = (alpha * haloAlpha * (1f - i / (steps + 1f))).coerceIn(0f, 1f),
-            )
-        }
-        drawContent()
-        val sw = width.toPx()
-        drawRoundRect(
-            brush = brush,
-            topLeft = Offset(sw / 2, sw / 2),
-            size = Size(size.width - sw, size.height - sw),
-            cornerRadius = CornerRadius(r, r),
-            style = Stroke(sw),
-            alpha = alpha.coerceIn(0f, 1f),
-        )
-    }
-}
 
 /** Tarjeta translúcida: contenedor del tema semitransparente + borde fino. */
 @Composable
@@ -186,9 +82,6 @@ fun GlassCard(
         content = content,
     )
 }
-
-private fun lerpOver(base: Color, tint: Color, amount: Float): Color =
-    androidx.compose.ui.graphics.lerp(base, tint.copy(alpha = base.alpha), amount)
 
 /** Destello de cuatro puntas con degradado Gemini. */
 @Composable

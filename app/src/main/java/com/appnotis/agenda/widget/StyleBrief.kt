@@ -40,7 +40,7 @@ data class BriefPage(val label: String, val text: String, val loading: Boolean =
 
 private val HM = DateTimeFormatter.ofPattern("HH:mm")
 
-/** Qué cuenta el widget 4×1, por orden: lo más importante primero (máximo 4 tarjetas). */
+/** Qué cuenta el widget 4×1, por orden: lo más importante primero (máximo 5 tarjetas). */
 fun briefPages(m: WidgetModel, ai: String?): List<BriefPage> {
     // Mientras Gemini Nano trabaja, solo eso (con la estrella animada).
     if (ai != null) return listOf(BriefPage("Gemini Nano", ai, loading = true))
@@ -69,59 +69,42 @@ fun briefPages(m: WidgetModel, ai: String?): List<BriefPage> {
             }
             m.focus?.let { f -> out += BriefPage(listOfNotNull("Lo siguiente", f.relative).joinToString(" · "), line(f), icon = if (f.isEvent) R.drawable.ic_w_event else null) }
         }
-        WidgetModel.Mode.MORNING -> {
-            val d = m.digest
-            val head = listOfNotNull("Mientras dormías", m.slept).joinToString(" · ")
-            if (d != null) {
-                out += BriefPage(head, d.headline)
-                d.points.take(2).forEach { p -> out += BriefPage(p.app, p.text) }
-            } else {
-                m.morning.firstOrNull()?.let { out += BriefPage(head, it.text) }
-            }
-            m.firstLabel()?.let { out += BriefPage("Hoy primero", it) }
-        }
         WidgetModel.Mode.NEXT, WidgetModel.Mode.CLOSED -> {
             val f = m.focus
+            fun icon(i: WidgetModel.Item) = if (i.isEvent) R.drawable.ic_w_event else null
+            fun tag(i: WidgetModel.Item) = when {
+                i.overdue -> "Se te pasó" + (i.day?.let { " · ${it.lowercase()}" } ?: "")
+                i.isEvent -> "Calendario"
+                i.at == null -> "Pendiente"
+                i.time == null -> "Para hoy"
+                else -> null
+            }
             if (f != null && m.mode == WidgetModel.Mode.NEXT) {
-                val tag = when {
-                    f.overdue -> "Se te pasó"
-                    f.isEvent -> "Calendario"
-                    m.level == WidgetModel.Level.SOON -> "Ahora"
-                    else -> "Lo siguiente"
-                }
+                val label = tag(f) ?: if (m.level == WidgetModel.Level.SOON) "Ahora" else "Lo siguiente"
                 val rel = f.relative?.takeIf { !f.overdue && !(f.isEvent && it == "ahora") }
-                out += BriefPage(listOfNotNull("$date · $tag", rel).joinToString(" · "), line(f), icon = if (f.isEvent) R.drawable.ic_w_event else null)
+                out += BriefPage(listOfNotNull("$date · $label", rel).joinToString(" · "), line(f), icon = icon(f))
                 // La nota de la tarea ("Cierra a las 20:00…") o dónde es.
                 (m.context ?: f.location)?.let { out += BriefPage(if (f.isEvent) "Dónde · ${f.title}" else "Recuerda · ${f.title}", it) }
                 // Lo de todo el día del calendario (cumpleaños, festivos…) en una tarjeta aparte.
-                val allDay = (listOf(f) + m.next).filter { it.isEvent && it.isToday && it.time == null }
+                val allDay = m.next.filter { it.isEvent && it.isToday && it.time == null }
                 if (allDay.isNotEmpty()) out += BriefPage("Hoy · calendario", allDay.joinToString(" · ") { it.title }, icon = R.drawable.ic_w_event)
-                m.next.filter { it.isToday && !(it.isEvent && it.time == null) }.take(1).forEach {
-                    out += BriefPage(if (it.isEvent) "Después · calendario" else "Después", line(it), icon = if (it.isEvent) R.drawable.ic_w_event else null)
+                // Lo que queda pendiente después: de hoy, atrasado o sin fecha.
+                m.next.filter { (it.isToday || it.overdue || it.at == null) && it !in allDay }.take(3).forEach {
+                    out += BriefPage(tag(it) ?: "Después", line(it), icon = icon(it))
                 }
-                if (m.total > 1) out += BriefPage("Tu día", "${m.done} de ${m.total} hechas" + if (m.total > m.done) " · quedan ${m.total - m.done}" else "")
             } else {
                 out += BriefPage(
                     "$date · ${if (m.allDoneToday) "${m.done} de ${m.total} hechas" else "Día libre"}",
                     if (m.allDoneToday) "Todo listo por hoy" else "Nada para hoy",
                 )
-                // Lo de mañana (hasta dos cosas): así también sale lo del calendario aunque haya una tarea antes.
                 m.tomorrow.take(2).forEach {
-                    val label = when {
-                        it.isEvent -> "Mañana · calendario"
-                        it.time != null -> "Mañana"
-                        else -> "Sin fecha"
-                    }
-                    out += BriefPage(label, line(it), icon = if (it.isEvent) R.drawable.ic_w_event else null)
+                    out += BriefPage(if (it.isEvent) "Mañana · calendario" else "Mañana", line(it), icon = icon(it))
                 }
             }
-            if (m.pendingPlans > 0) out += BriefPage(
-                "Planes", if (m.pendingPlans == 1) "1 plan por revisar" else "${m.pendingPlans} planes por revisar",
-            )
         }
     }
     if (out.isEmpty()) out += BriefPage(date, "Nada pendiente")
-    return out.take(4)
+    return out.take(5)
 }
 
 private fun page(ctx: Context, p: BriefPage, index: Int, count: Int) = RemoteViews(ctx.packageName, R.layout.widget_brief_page).apply {
@@ -207,7 +190,6 @@ fun BriefContent(ctx: Context, m: WidgetModel, ai: String?) {
     // Deslizar en horizontal no se puede: ese gesto es del launcher para cambiar de pantalla.
     val tap = when {
         m.mode == WidgetModel.Mode.ALERT -> alertAction(ctx, m.alerts.first())
-        m.mode == WidgetModel.Mode.MORNING -> openApp(ctx, MainActivity.TAB_NIGHT)
         else -> openApp(ctx)
     }
     Box(GlanceModifier.fillMaxSize()) {

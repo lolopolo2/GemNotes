@@ -7,7 +7,6 @@ import kotlinx.coroutines.launch
 /**
  * Lo que el widget sabe además de tus tareas, sin guardarlo en la agenda:
  *  - El último código de verificación que ha llegado. Solo vive en memoria y caduca solo.
- *  - Si acabas de despertar (primer desbloqueo tras [SLEEP_MS] sin usar el móvil).
  */
 object Signals {
     /** Código de verificación (en memoria; nunca se escribe en disco). */
@@ -21,10 +20,6 @@ object Signals {
         val expiresAt: Long,
     )
 
-    private const val PREFS = "widget_signals"
-    /** Tiempo sin usar el móvil a partir del cual el primer desbloqueo cuenta como "al despertar". */
-    const val SLEEP_MS = 5 * 3_600_000L
-    private const val MORNING_MS = 3 * 3_600_000L
 
     @Volatile private var code: Code? = null
 
@@ -88,90 +83,9 @@ object Signals {
         refresh(ctx)
     }
 
-    // ---- Al despertar ----
-
-    /** Ventana "al despertar": desde cuándo dormías y hasta cuándo se enseña. */
-    data class Morning(val since: Long, val until: Long) {
-        /** Cuándo desbloqueaste (lo de antes ya va en el resumen). */
-        val woke: Long get() = until - MORNING_MS
-    }
-
-    fun morning(ctx: Context, now: Long = System.currentTimeMillis()): Morning? {
-        val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val until = p.getLong("morningUntil", 0)
-        if (until <= now) return null
-        return Morning(p.getLong("morningSince", now), until)
-    }
-
-    /**
-     * Pantalla apagada. Si ya contaba como "dormido" (no has desbloqueado desde entonces), no se toca:
-     * mirar la hora en la pantalla de bloqueo y volver a apagarla no reinicia la noche.
-     */
-    fun onScreenOff(ctx: Context) {
-        val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (p.getLong("lastOff", 0) > 0) return
-        p.edit().putLong("lastOff", System.currentTimeMillis()).apply()
-    }
-
-    /**
-     * Respaldo por si se pierde el aviso de desbloqueo: si contaba como dormido pero la pantalla está
-     * encendida y desbloqueada, es que ya estás delante.
-     */
-    fun checkPresent(ctx: Context) {
-        if (asleepSince(ctx) == null) return
-        val power = ctx.getSystemService(android.os.PowerManager::class.java)
-        val lock = ctx.getSystemService(android.app.KeyguardManager::class.java)
-        if (power?.isInteractive == true && lock?.isKeyguardLocked == false) onUserPresent(ctx)
-    }
-
-    /** Desde cuándo está la pantalla apagada (null si está encendida): lo que llegue va al buzón nocturno. */
-    fun asleepSince(ctx: Context): Long? =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("lastOff", 0).takeIf { it > 0 }
-
-    /** Solo depuración: finge que la pantalla se apagó en [at]. */
-    fun debugSetOff(ctx: Context, at: Long) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("lastOff", at).apply()
-    }
-
-    fun onUserPresent(ctx: Context) {
-        val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val now = System.currentTimeMillis()
-        val off = p.getLong("lastOff", 0)
-        p.edit().putLong("lastOff", 0).apply()
-        if (off > 0 && now - off >= SLEEP_MS) startMorning(ctx, off)
-        else {
-            // Una pausa corta: lo guardado no era de la noche y se tira.
-            val app = ctx.applicationContext
-            AppNotisApp.scope.launch { com.appnotis.agenda.digest.NightDigest.clearInbox(app) }
-        }
-    }
-
-    fun startMorning(ctx: Context, since: Long) {
-        val app = ctx.applicationContext
-        val now = System.currentTimeMillis()
-        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong("morningSince", since)
-            .putLong("morningUntil", now + MORNING_MS)
-            .apply()
-        // Resumen rápido con reglas al momento; Gemini Nano lo rehace en cuanto abres la app.
-        AppNotisApp.scope.launch {
-            val notes = com.appnotis.agenda.digest.NightDigest.inbox(app, since)
-            android.util.Log.i("Signals", "Buenos días: ${notes.size} avisos desde ${java.util.Date(since)}")
-            com.appnotis.agenda.digest.NightDigest.save(app, com.appnotis.agenda.digest.DigestBuilder.heuristic(since, now, notes))
-            com.appnotis.agenda.digest.NightDigest.clearInbox(app)
-            refresh(app)
-        }
-    }
-
-    fun dismissMorning(ctx: Context) {
-        com.appnotis.agenda.digest.NightDigest.save(ctx.applicationContext, null)
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong("morningUntil", 0).apply()
-        refresh(ctx)
-    }
-
     /** Próximo momento en que algo de aquí caduca solo (para que el widget cambie a su hora). */
-    fun nextExpiry(ctx: Context, now: Long = System.currentTimeMillis()): Long? =
-        listOfNotNull(code(now)?.expiresAt, morning(ctx, now)?.until, alerts(now).minOfOrNull { it.expiresAt }).minOrNull()
+    fun nextExpiry(now: Long = System.currentTimeMillis()): Long? =
+        listOfNotNull(code(now)?.expiresAt, alerts(now).minOfOrNull { it.expiresAt }).minOrNull()
 
     // ---- IA trabajando ----
 

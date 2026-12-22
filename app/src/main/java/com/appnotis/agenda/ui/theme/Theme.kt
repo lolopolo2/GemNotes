@@ -37,14 +37,6 @@ object Nx {
     val Teal: Color @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.secondary
     /** Degradado de acento (destellos, titulares). */
     val gemini: List<Color> @Composable @ReadOnlyComposable get() = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)
-    /** Reflejo plateado que recorre los bordes: neutro, con un toque del acento. */
-    val geminiLoop: List<Color> @Composable @ReadOnlyComposable get() {
-        val cs = MaterialTheme.colorScheme
-        val sheen = if (isDark) Color.White.copy(alpha = 0.85f) else Color.White
-        val base = cs.outlineVariant.copy(alpha = 0.35f)
-        return listOf(base, cs.primary.copy(alpha = 0.55f), sheen, cs.tertiary.copy(alpha = 0.45f), base, base, base)
-    }
-    @Composable fun geminiBrush() = Brush.linearGradient(gemini)
 
     private val scheme: ColorScheme @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme
 

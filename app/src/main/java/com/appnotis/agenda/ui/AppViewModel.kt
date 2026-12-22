@@ -1,33 +1,45 @@
 package com.appnotis.agenda.ui
 
 import android.app.Application
-import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.appnotis.agenda.AppNotisApp
-import com.appnotis.agenda.ai.Analyzer
-import com.appnotis.agenda.ai.Extraction
 import com.appnotis.agenda.ai.NanoEngine
 import com.appnotis.agenda.ai.TaskDraft
 import com.appnotis.agenda.ai.TaskExtractor
-import com.appnotis.agenda.data.Capture
+import com.appnotis.agenda.ai.VoiceInput
+import com.appnotis.agenda.data.Fmt
 import com.appnotis.agenda.data.Origin
+import com.appnotis.agenda.data.Repeat
 import com.appnotis.agenda.data.Settings
 import com.appnotis.agenda.data.Task
 import com.appnotis.agenda.data.TaskOps
-import com.appnotis.agenda.listen.ScreenshotWatcher
-import com.appnotis.agenda.notify.LiveProgress
-import kotlinx.coroutines.Job
+import com.appnotis.agenda.notify.Nudge
+import com.appnotis.agenda.ui.components.TaskMotion
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 
-/** Estado del compositor ("Escribe lo que necesitas"). */
-sealed interface ComposerState {
-    data object Idle : ComposerState
-    data class Thinking(val text: String) : ComposerState
-    data class Understood(val text: String, val drafts: List<TaskDraft>, val byNano: Boolean, val origin: Origin, val note: String?) : ComposerState
-    data class Saved(val tasks: List<Task>) : ComposerState
+/** Algo que le has dicho a Ango en Planes y lo que ha apuntado. */
+data class PlanTurn(
+    val id: Long,
+    val text: String,
+    val origin: Origin,
+    val phase: Phase = Phase.THINKING,
+    /** Las tareas creadas (si borras una, deja de estar en la agenda y aquí sale como deshecha). */
+    val tasks: List<Task> = emptyList(),
+    val byNano: Boolean = false,
+) {
+    enum class Phase { THINKING, SAVED, NOTHING }
+}
+
+/** Retoques rápidos de lo recién apuntado, sin abrir el editor. */
+enum class Tweak(val label: String) {
+    LATER("En un rato"), TONIGHT("Esta noche"), TOMORROW("Mañana"), NO_DATE("Sin fecha"), ALARM("Con alarma"), WEEKLY("Cada semana"), CALENDAR("Google Calendar")
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -38,112 +50,97 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val nanoStatus = NanoEngine.status
     val nanoBytes = NanoEngine.downloadedBytes
     val nanoModel = NanoEngine.baseModel
+    val voice = VoiceInput(app)
 
-    private val _composer = MutableStateFlow<ComposerState>(ComposerState.Idle)
-    val composer = _composer.asStateFlow()
+    private val _turns = MutableStateFlow<List<PlanTurn>>(emptyList())
+    /** La conversación de Planes. Solo en memoria: al cerrar la app se queda en blanco (las tareas no). */
+    val turns = _turns.asStateFlow()
+    private var nextTurn = 0L
 
     private val _toast = MutableStateFlow<String?>(null)
     val toast = _toast.asStateFlow()
 
-    private val _busy = MutableStateFlow(false)
-    val busy = _busy.asStateFlow()
-
-    private var composeJob: Job? = null
-
     fun onForeground() {
-        viewModelScope.launch {
-            NanoEngine.refresh()
-            Analyzer.refinePending(ctx)
-        }
+        Nudge.used(ctx)
+        viewModelScope.launch { NanoEngine.refresh() }
     }
+
+    fun onBackground() {
+        voice.cancel()
+        Nudge.used(ctx)
+    }
+
+    override fun onCleared() = voice.cancel()
 
     fun toast(msg: String) { _toast.value = msg }
     fun consumeToast() { _toast.value = null }
 
-    // ---- Compositor ----
-    fun understand(text: String, origin: Origin = Origin.MANUAL) {
-        if (text.isBlank()) return
-        composeJob?.cancel()
-        _composer.value = ComposerState.Thinking(text)
-        composeJob = viewModelScope.launch {
-            val ex: Extraction = if (origin == Origin.MANUAL) TaskExtractor.fromUserText(text)
-            else TaskExtractor.fromMessage(text, null, null)
-            val note = when {
-                ex.byNano -> null
-                ex.nanoFailure is NanoEngine.Failure.Unavailable -> "Gemini Nano no disponible; he usado reglas."
-                ex.nanoFailure != null -> "Nano no respondió; he usado reglas."
-                else -> null
-            }
-            _composer.value = ComposerState.Understood(text, ex.drafts, ex.byNano, origin, note)
-        }
-    }
+    // ---- Planes ----
 
-    fun updateDraft(index: Int, draft: TaskDraft) {
-        val s = _composer.value as? ComposerState.Understood ?: return
-        _composer.value = s.copy(drafts = s.drafts.mapIndexed { i, d -> if (i == index) draft else d })
-    }
-
-    fun removeDraft(index: Int) {
-        val s = _composer.value as? ComposerState.Understood ?: return
-        _composer.value = s.copy(drafts = s.drafts.filterIndexed { i, _ -> i != index })
-    }
-
-    fun saveDrafts() {
-        val s = _composer.value as? ComposerState.Understood ?: return
+    /** Entiende [text] y guarda las tareas al momento (se pueden deshacer o retocar en su tarjeta). */
+    fun say(text: String, origin: Origin = Origin.MANUAL) {
+        val said = text.trim()
+        if (said.isEmpty()) return
+        val turn = PlanTurn(nextTurn++, said, origin)
+        _turns.update { (it + turn).takeLast(20) }
         viewModelScope.launch {
-            val created = s.drafts.filter { it.title.isNotBlank() }.map { TaskOps.create(ctx, it, s.origin, sourceText = s.text) }
-            _composer.value = ComposerState.Saved(created)
-            // Sin aviso al guardar: la tarea entra animada en la lista. Solo se avisa si no había nada.
-            if (created.isEmpty()) toast("No había nada que guardar")
+            val ex = if (origin == Origin.SHARE) TaskExtractor.fromShared(said) else TaskExtractor.fromUserText(said)
+            finish(turn.id, ex.drafts, said, origin, ex.byNano)
         }
     }
 
-    fun resetComposer() { composeJob?.cancel(); _composer.value = ComposerState.Idle }
+    /** «Apuntar igualmente»: un texto compartido en el que no se vio ningún plan. */
+    fun saveAnyway(turn: PlanTurn) = viewModelScope.launch {
+        val title = turn.text.lineSequence().first().take(80)
+        finish(turn.id, listOf(TaskDraft(title, Fmt.endOfDay(LocalDate.now()), noTime = true)), turn.text, turn.origin, byNano = false)
+    }
+
+    private suspend fun finish(turnId: Long, drafts: List<TaskDraft>, text: String, origin: Origin, byNano: Boolean) {
+        val made = drafts.filter { it.title.isNotBlank() }.map { d ->
+            TaskOps.create(ctx, d, origin, sourceText = text).also { t ->
+                if (d.calendar && t.calendarEventId == null) toast("Guardado, pero sin permiso no puedo ponerlo en Google Calendar")
+            }
+        }
+        _turns.update { l ->
+            l.map { if (it.id == turnId) it.copy(phase = if (made.isEmpty()) PlanTurn.Phase.NOTHING else PlanTurn.Phase.SAVED, tasks = made, byNano = byNano) else it }
+        }
+    }
+
+    fun undo(taskId: String) = viewModelScope.launch { TaskOps.delete(ctx, taskId) }
+
+    fun tweak(taskId: String, how: Tweak) = viewModelScope.launch {
+        val t = store.task(taskId) ?: return@launch
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        fun at(d: LocalDate, h: LocalTime) = t.copy(dueAt = d.atTime(h).atZone(zone).toInstant().toEpochMilli(), noTime = false, remindBeforeMin = 0, snoozedUntil = null)
+        when (how) {
+            Tweak.LATER -> TaskOps.save(ctx, t.copy(dueAt = (System.currentTimeMillis() / 60_000 + 60) * 60_000, noTime = false, remindBeforeMin = 0, snoozedUntil = null))
+            Tweak.TONIGHT -> TaskOps.save(ctx, at(if (LocalTime.now(zone).hour >= 21) today.plusDays(1) else today, LocalTime.of(21, 0)))
+            Tweak.TOMORROW -> TaskOps.postpone(ctx, t.id, "tomorrow")
+            Tweak.NO_DATE -> TaskOps.save(ctx, t.copy(dueAt = null, noTime = false, repeat = null, snoozedUntil = null))
+            Tweak.ALARM -> TaskOps.save(ctx, t.copy(alarm = t.alarm != true))
+            Tweak.WEEKLY -> TaskOps.save(ctx, if (t.repeat != null) t.copy(repeat = null) else t.dated().copy(repeat = Repeat.WEEKLY))
+            Tweak.CALENDAR -> setInCalendar(t, t.calendarEventId == null)
+        }
+    }
+
+    private fun Task.dated() = if (dueAt != null) this else copy(dueAt = Fmt.endOfDay(LocalDate.now()), noTime = true)
+
+    private suspend fun setInCalendar(t: Task, on: Boolean) {
+        val r = TaskOps.setInCalendar(ctx, t.id, on)
+        toast(if (r == null) "No he podido apuntarlo en Google Calendar" else if (on) "Apuntado en Google Calendar" else "Quitado de Google Calendar")
+    }
 
     // ---- Tareas ----
     fun toggleDone(t: Task) = viewModelScope.launch { TaskOps.setDone(ctx, t.id, !t.done) }
+
     // Al borrar, la tarea se va de la lista con una animación (sin aviso) y luego se borra de verdad.
-    fun deleteTask(t: Task) = viewModelScope.launch {
-        com.appnotis.agenda.ui.components.TaskMotion.leave(t.id) { TaskOps.delete(ctx, t.id) }
-    }
-    fun saveTask(t: Task) = viewModelScope.launch { TaskOps.save(ctx, t.copy(snoozedUntil = null)) }
+    fun deleteTask(t: Task) = viewModelScope.launch { TaskMotion.leave(t.id) { TaskOps.delete(ctx, t.id) } }
 
-    // ---- Sugerencias ----
-    fun accept(id: String, edited: TaskDraft? = null) = viewModelScope.launch {
-        TaskOps.acceptSuggestion(ctx, id, edited = edited)
-    }
-    fun dismiss(id: String) = viewModelScope.launch { TaskOps.dismissSuggestion(ctx, id) }
-    fun clearPlanHistory() = viewModelScope.launch { store.clearPlanHistory() }
-    /** Apagar el historial también borra el que hay: no se queda nada guardado a escondidas. */
-    fun setPlanHistory(on: Boolean) = viewModelScope.launch {
-        store.updateSettings { it.copy(planHistory = on) }
-        if (!on) store.clearPlanHistory()
-    }
-
-    // ---- Capturas ----
-    fun analyzeSharedImage(uri: Uri, onDone: (Capture?) -> Unit) {
-        viewModelScope.launch {
-            _busy.value = true
-            val c = runCatching { Analyzer.analyzeCapture(ctx, uri, System.currentTimeMillis(), notify = false) }.getOrNull()
-            _busy.value = false
-            onDone(c)
-        }
-    }
-
-    fun importRecentScreenshots(limit: Int = 15) {
-        viewModelScope.launch {
-            _busy.value = true
-            val list = ScreenshotWatcher.latest(ctx, limit)
-            val known = store.current.captures.map { it.uri }.toSet()
-            var n = 0
-            for ((id, takenAt) in list) {
-                val uri = android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
-                if (uri.toString() in known) continue
-                runCatching { Analyzer.analyzeCapture(ctx, uri, takenAt, notify = false) }.onSuccess { if (it != null) n++ }
-            }
-            _busy.value = false
-            toast(if (n == 0) "No hay capturas nuevas" else "$n capturas analizadas")
-        }
+    fun saveTask(t: Task, inCalendar: Boolean) = viewModelScope.launch {
+        TaskOps.save(ctx, t.copy(snoozedUntil = null))
+        val now = store.task(t.id) ?: return@launch
+        if (inCalendar != (now.calendarEventId != null)) setInCalendar(now, inCalendar)
     }
 
     fun deleteTasks(done: Boolean?) = viewModelScope.launch {
@@ -151,34 +148,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         toast(if (n == 1) "1 tarea borrada" else "$n tareas borradas")
     }
 
-    fun deleteCapture(c: Capture) = viewModelScope.launch { store.deleteCapture(c.id) }
-
-    fun reanalyze(c: Capture) = viewModelScope.launch {
-        _busy.value = true
-        Analyzer.analyzeCapture(ctx, Uri.parse(c.uri), c.takenAt, notify = false)
-        _busy.value = false
-    }
-
-    // ---- Ajustes / pruebas ----
+    // ---- Ajustes ----
     fun updateSettings(block: (Settings) -> Settings) = viewModelScope.launch {
         store.updateSettings(block)
-        com.appnotis.agenda.listen.NotisAccessibilityService.instance?.applyPackages()
-        com.appnotis.agenda.notify.LiveScheduler.schedule(ctx)
+        Nudge.schedule(ctx)
     }
 
     fun downloadNano() = viewModelScope.launch { NanoEngine.download() }
-
-    fun testLiveUpdate() {
-        val today = LiveProgress.todayTasks(store.current.tasks)
-        if (today.none { !it.done }) toast("No te queda nada para hoy")
-        else if (store.current.settings.liveEnabled) LiveProgress.show(ctx)
-        else com.appnotis.agenda.notify.Notifier.showDayDigest(ctx, today)
-    }
-
-    fun testDetector(text: String) = viewModelScope.launch {
-        _busy.value = true
-        val res = Analyzer.analyzeMessage(ctx, "Prueba", "Lucía", text)
-        _busy.value = false
-        toast(if (res.isEmpty()) "No he visto nada que apuntar" else "Plan detectado: ${res.first().title}")
-    }
 }

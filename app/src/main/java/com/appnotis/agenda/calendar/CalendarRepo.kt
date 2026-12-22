@@ -47,6 +47,12 @@ object CalendarRepo {
     /** Eventos de hoy y mañana, por hora. Vacío si está apagado o sin permiso. */
     val events: StateFlow<List<Event>> = _events
 
+    /** Los eventos que no son de una tarea de Ango (esas ya salen como tarea, con su «Hecho»). */
+    fun unclaimed(events: List<Event>, tasks: List<com.appnotis.agenda.data.Task>): List<Event> {
+        val mine = tasks.mapNotNull { t -> t.calendarEventId?.let { it to t.dueAt?.let(com.appnotis.agenda.data.Fmt::date) } }.toSet()
+        return if (mine.isEmpty()) events else events.filterNot { (it.id to it.date) in mine }
+    }
+
     /** Solo depuración: eventos de ejemplo en lugar de los reales (null = los reales). */
     @Volatile var debugEvents: List<Event>? = null
 
@@ -155,5 +161,3 @@ object CalendarRepo {
     }
 }
 
-/** Abre un evento del calendario desde el widget. */
-fun calendarUri(id: Long): Uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id)

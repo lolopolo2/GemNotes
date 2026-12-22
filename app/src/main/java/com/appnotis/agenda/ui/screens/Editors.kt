@@ -5,12 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
@@ -20,15 +17,11 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -44,10 +37,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.appnotis.agenda.ai.TaskDraft
 import com.appnotis.agenda.data.Fmt
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.Switch
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.appnotis.agenda.AppNotisApp
+import com.appnotis.agenda.data.Repeat
+import com.appnotis.agenda.notify.Notifier
 import com.appnotis.agenda.ui.theme.Nx
 import java.time.Instant
 import java.time.LocalDate
@@ -66,93 +69,78 @@ fun glassFieldColors() = OutlinedTextFieldDefaults.colors(
     cursorColor = Nx.SoftBlue,
 )
 
-/** Editor de una tarea propuesta o existente: título, día, hora, aviso, lugar. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Editor de una tarea: título, día, hora, aviso, formato, repetición, calendario y lugar. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun DraftEditor(draft: TaskDraft, onChange: (TaskDraft) -> Unit, onRemove: (() -> Unit)? = null) {
+fun DraftEditor(draft: TaskDraft, onChange: (TaskDraft) -> Unit) {
     var showDate by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
 
     val date: LocalDate? = draft.dueAt?.let { Fmt.date(it) }
-    val time: LocalTime? = draft.dueAt?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalTime() }
+    val time: LocalTime? = draft.dueAt?.takeIf { !draft.noTime }?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalTime() }
 
+    /** Día sin hora, o día y hora (si solo eliges la hora, es hoy). */
     fun setWhen(d: LocalDate?, t: LocalTime?) {
-        val dd = d ?: LocalDate.now(zone)
-        val tt = t ?: LocalTime.of(9, 0)
-        onChange(draft.copy(dueAt = dd.atTime(tt).atZone(zone).toInstant().toEpochMilli()))
+        val day = d ?: LocalDate.now(zone)
+        onChange(
+            if (t == null) draft.copy(dueAt = Fmt.endOfDay(day), noTime = true, remindBeforeMin = 0)
+            else draft.copy(dueAt = day.atTime(t).atZone(zone).toInstant().toEpochMilli(), noTime = false),
+        )
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = draft.title,
-                onValueChange = { onChange(draft.copy(title = it)) },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                label = { Text("Tarea") },
-                colors = glassFieldColors(),
-                textStyle = MaterialTheme.typography.titleMedium,
-            )
-            if (onRemove != null) IconButton(onClick = onRemove) { Icon(Icons.Outlined.Close, "Quitar", tint = Nx.TextDim) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AssistChip(
-                onClick = { showDate = true },
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            value = draft.title,
+            onValueChange = { onChange(draft.copy(title = it)) },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            label = { Text("Tarea") },
+            maxLines = 3,
+            colors = glassFieldColors(),
+            textStyle = MaterialTheme.typography.titleMedium,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            InputChip(
+                selected = date != null, onClick = { showDate = true },
                 label = { Text(draft.dueAt?.let { Fmt.day(it) } ?: "Sin fecha") },
                 leadingIcon = { Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(18.dp)) },
-                colors = AssistChipDefaults.assistChipColors(containerColor = Nx.Ink.copy(alpha = 0.05f), labelColor = Nx.Text, leadingIconContentColor = Nx.SoftBlue),
-                border = AssistChipDefaults.assistChipBorder(true, borderColor = Nx.Ink.copy(alpha = 0.1f)),
+                trailingIcon = if (date != null) ({ ClearIcon("Quitar la fecha") { onChange(draft.copy(dueAt = null, noTime = false, repeat = null, calendar = false)) } }) else null,
             )
-            AssistChip(
-                onClick = { showTime = true },
-                label = { Text(draft.dueAt?.let { Fmt.time(it) } ?: "Sin hora") },
+            InputChip(
+                selected = time != null, onClick = { showTime = true },
+                label = { Text(if (time != null) Fmt.time(draft.dueAt!!) else "Sin hora") },
                 leadingIcon = { Icon(Icons.Outlined.Schedule, null, Modifier.size(18.dp)) },
-                colors = AssistChipDefaults.assistChipColors(containerColor = Nx.Ink.copy(alpha = 0.05f), labelColor = Nx.Text, leadingIconContentColor = Nx.Violet),
-                border = AssistChipDefaults.assistChipBorder(true, borderColor = Nx.Ink.copy(alpha = 0.1f)),
+                trailingIcon = if (time != null) ({ ClearIcon("Quitar la hora") { setWhen(date, null) } }) else null,
             )
-            if (draft.dueAt != null) IconButton(onClick = { onChange(draft.copy(dueAt = null)) }) {
-                Icon(Icons.Outlined.Close, "Quitar hora", tint = Nx.TextFaint, modifier = Modifier.size(18.dp))
+        }
+        if (time != null) Section(Icons.Outlined.NotificationsActive, "Avisarme") {
+            listOf(0, 5, 15, 30, 60, 120, 24 * 60).forEach { m ->
+                FilterChip(
+                    selected = draft.remindBeforeMin == m, onClick = { onChange(draft.copy(remindBeforeMin = m)) },
+                    label = { Text(if (m == 0) "A la hora" else "${Notifier.lead(m)} antes") },
+                )
             }
         }
-        if (draft.dueAt != null) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.NotificationsActive, null, tint = Nx.Pink, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Avisarme", style = MaterialTheme.typography.labelMedium, color = Nx.TextDim)
-                }
-                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0, 5, 15, 30, 60, 120).forEach { m ->
-                        FilterChip(
-                            selected = draft.remindBeforeMin == m,
-                            onClick = { onChange(draft.copy(remindBeforeMin = m)) },
-                            label = { Text(if (m == 0) "A la hora" else if (m < 60) "$m min antes" else "${m / 60} h antes") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = Nx.Ink.copy(alpha = 0.04f),
-                                selectedContainerColor = Nx.SoftBlue.copy(alpha = 0.22f),
-                                labelColor = Nx.TextDim, selectedLabelColor = Nx.Text,
-                            ),
-                        )
-                    }
+        if (date != null) {
+            val asAlarm = draft.alarm ?: AppNotisApp.store.current.settings.alarmByDefault
+            Section(Icons.Outlined.Alarm, "Formato") {
+                FilterChip(selected = !asAlarm, onClick = { onChange(draft.copy(alarm = false)) }, label = { Text("Recordatorio") })
+                FilterChip(selected = asAlarm, onClick = { onChange(draft.copy(alarm = true)) }, label = { Text("Alarma") })
+            }
+            Section(Icons.Outlined.Repeat, "Repetir") {
+                FilterChip(selected = draft.repeat == null, onClick = { onChange(draft.copy(repeat = null)) }, label = { Text("No") })
+                Repeat.entries.forEach { r ->
+                    FilterChip(selected = draft.repeat == r, onClick = { onChange(draft.copy(repeat = r)) }, label = { Text(r.label) })
                 }
             }
-        }
-        if (draft.dueAt != null) {
-            val asAlarm = draft.alarm ?: com.appnotis.agenda.AppNotisApp.store.current.settings.alarmByDefault
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Formato", style = MaterialTheme.typography.labelMedium, color = Nx.TextDim, modifier = Modifier.padding(end = 4.dp))
-                FilterChip(
-                    selected = !asAlarm, onClick = { onChange(draft.copy(alarm = false)) },
-                    label = { Text("Recordatorio") },
-                    leadingIcon = { Icon(Icons.Outlined.NotificationsActive, null, Modifier.size(16.dp)) },
-                )
-                FilterChip(
-                    selected = asAlarm, onClick = { onChange(draft.copy(alarm = true)) },
-                    label = { Text("Alarma") },
-                    leadingIcon = { Icon(Icons.Outlined.Alarm, null, Modifier.size(16.dp)) },
-                )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Event, null, tint = Nx.SoftBlue, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Google Calendar", style = MaterialTheme.typography.bodyLarge, color = Nx.Text)
+                    Text("Si cambias la tarea o la borras, el evento también", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
+                }
+                Switch(checked = draft.calendar, onCheckedChange = { onChange(draft.copy(calendar = it)) })
             }
         }
         OutlinedTextField(
@@ -169,7 +157,7 @@ fun DraftEditor(draft: TaskDraft, onChange: (TaskDraft) -> Unit, onRemove: (() -
 
     if (showDate) {
         val st = rememberDatePickerState(
-            initialSelectedDateMillis = (date ?: LocalDate.now(zone)).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            initialSelectedDateMillis = (date ?: LocalDate.now(zone)).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
         )
         DatePickerDialog(
             onDismissRequest = { showDate = false },
@@ -187,12 +175,26 @@ fun DraftEditor(draft: TaskDraft, onChange: (TaskDraft) -> Unit, onRemove: (() -
         val st = rememberTimePickerState(time?.hour ?: (now.hour + 1) % 24, time?.minute ?: 0, is24Hour = true)
         AlertDialog(
             onDismissRequest = { showTime = false },
-            confirmButton = {
-                TextButton(onClick = { setWhen(date, LocalTime.of(st.hour, st.minute)); showTime = false }) { Text("Aceptar") }
-            },
+            confirmButton = { TextButton(onClick = { setWhen(date, LocalTime.of(st.hour, st.minute)); showTime = false }) { Text("Aceptar") } },
             dismissButton = { TextButton(onClick = { showTime = false }) { Text("Cancelar") } },
             text = { Column(Modifier.padding(top = 8.dp)) { TimePicker(st) } },
         )
     }
-    Spacer(Modifier.height(2.dp))
+}
+
+@Composable
+private fun ClearIcon(label: String, onClick: () -> Unit) =
+    Icon(Icons.Outlined.Close, label, Modifier.size(18.dp).clickable(onClick = onClick))
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Section(icon: ImageVector, title: String, chips: @Composable () -> Unit) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = Nx.SoftBlue, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(title, style = MaterialTheme.typography.labelMedium, color = Nx.TextDim)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { chips() }
+    }
 }

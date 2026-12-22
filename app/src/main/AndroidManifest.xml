@@ -2,36 +2,21 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
-    <!-- Opcional (se activa en Ajustes): leer, sin cambiar nada, los eventos de hoy y mañana del calendario. -->
+    <!-- Hablarle a Ango en Planes: solo escucha mientras el botón del micrófono está encendido. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Leer el calendario para enseñarlo en Hoy y en el widget, y apuntar en él lo que tú elijas. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
 
-    <!-- Para mostrar en Ajustes las apps de mensajería instaladas -->
     <queries>
-        <package android:name="com.whatsapp" />
-        <package android:name="com.whatsapp.w4b" />
-        <package android:name="com.instagram.android" />
-        <package android:name="com.instagram.barcelona" />
-        <package android:name="org.telegram.messenger" />
-        <package android:name="org.thunderdog.challegram" />
-        <package android:name="com.google.android.apps.messaging" />
-        <package android:name="com.facebook.orca" />
-        <package android:name="org.thoughtcrime.securesms" />
-        <package android:name="com.google.android.gm" />
-        <package android:name="com.microsoft.office.outlook" />
-        <package android:name="com.discord" />
-        <package android:name="com.Slack" />
-        <package android:name="com.microsoft.teams" />
-        <package android:name="com.google.android.apps.dynamite" />
-        <package android:name="com.snapchat.android" />
-        <package android:name="com.zhiliaoapp.musically" />
-        <package android:name="com.twitter.android" />
-        <package android:name="com.linkedin.android" />
+        <!-- El dictado del propio móvil -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
     </queries>
 
     <application
@@ -52,19 +37,16 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- "Compartir con GemNotes": texto de un chat o una imagen -->
+            <!-- «Apuntar en Ango» desde el menú Compartir de otra app -->
             <intent-filter android:label="@string/share_label">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-            <intent-filter android:label="@string/share_label">
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="image/*" />
-            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- Códigos del correo y el banco, movimientos y llamadas perdidas, solo para el widget -->
         <service
             android:name=".listen.NotisListenerService"
             android:exported="true"
@@ -74,29 +56,6 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
-
-        <!-- Lee la conversación abierta y aloja la píldora flotante -->
-        <service
-            android:name=".listen.NotisAccessibilityService"
-            android:exported="true"
-            android:label="@string/a11y_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/accessibility_config" />
-        </service>
-
-        <!-- Tarjeta flotante que se abre desde la notificación "plan detectado". -->
-        <activity
-            android:name=".QuickConfirmActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:launchMode="singleInstance"
-            android:taskAffinity=".quick"
-            android:theme="@style/Theme.AppNotis.Overlay" />
 
         <!-- Tarea en formato alarma (pantalla completa, también con el móvil bloqueado) -->
         <activity
@@ -108,29 +67,6 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true" />
 
-        <!-- Invisible: deja a Gemini Nano trabajar un instante desde la píldora -->
-        <activity
-            android:name=".overlay.NanoBridgeActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:launchMode="singleInstance"
-            android:taskAffinity=".bridge"
-            android:theme="@style/Theme.AppNotis.Bridge" />
-
-        <!-- Widget de la pantalla de inicio -->
-        <receiver
-            android:name=".widget.GemWidgetReceiver"
-            android:exported="true"
-            android:label="@string/widget_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/gem_widget_info" />
-        </receiver>
-        <!-- El mismo widget como línea transparente 4×1 ("De un vistazo") -->
         <receiver
             android:name=".widget.BriefWidgetReceiver"
             android:exported="true"
@@ -143,17 +79,6 @@
                 android:resource="@xml/brief_widget_info" />
         </receiver>
         <receiver
-            android:name=".widget.ProgressWidgetReceiver"
-            android:exported="true"
-            android:label="@string/progress_widget_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/progress_widget_info" />
-        </receiver>
-        <receiver
             android:name=".widget.WidgetTickReceiver"
             android:exported="false" />
 
@@ -164,7 +89,7 @@
             android:name=".notify.ActionReceiver"
             android:exported="false" />
         <receiver
-            android:name=".notify.LiveTickReceiver"
+            android:name=".notify.NudgeReceiver"
             android:exported="false" />
         <receiver
             android:name=".notify.BootReceiver"

@@ -13,11 +13,11 @@ android {
     defaultConfig {
         applicationId = "com.appnotis.agenda"
         // Uso personal en un Pixel 10 Pro (Android 17): pedimos lo más nuevo y
-        // así usamos Live Updates (ProgressStyle) y Gemini Nano sin compatibilidad hacia atrás.
+        // así usamos Gemini Nano sin compatibilidad hacia atrás.
         minSdk = 36
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "1.0.0"
     }
 
     buildTypes {
@@ -57,16 +57,12 @@ dependencies {
     // Widget de la pantalla de inicio
     implementation("androidx.glance:glance-appwidget:1.2.0")
 
-    // Desenfoque real de fondo (cristal esmerilado) para barras y paneles
-    implementation("dev.chrisbanes.haze:haze:1.7.3")
-    implementation("dev.chrisbanes.haze:haze-materials:1.7.3")
 
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
 
     // Gemini Nano en el dispositivo (AICore) a través de ML Kit GenAI Prompt API
     implementation("com.google.mlkit:genai-prompt:1.0.0-beta5")
-    // OCR local para las capturas inteligentes
-    implementation("com.google.mlkit:text-recognition:16.0.1")
+
+    testImplementation("junit:junit:4.13.2")
 }

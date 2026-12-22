@@ -1,6 +1,7 @@
 package com.appnotis.agenda.ai
 
-import android.graphics.Bitmap
+import com.appnotis.agenda.data.Fmt
+import com.appnotis.agenda.data.Repeat
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -9,7 +10,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -23,31 +23,35 @@ import java.util.Locale
 data class TaskDraft(
     val title: String,
     val dueAt: Long? = null,
+    /** Tiene día pero no hora. */
+    val noTime: Boolean = false,
     val remindBeforeMin: Int = 0,
     val location: String? = null,
     val alarm: Boolean? = null,
+    val repeat: Repeat? = null,
+    /** Apuntarla también en Google Calendar. */
+    val calendar: Boolean = false,
 )
 
 data class Extraction(
-    val actionable: Boolean,
     val drafts: List<TaskDraft>,
     val byNano: Boolean,
-    /** Para capturas: título, resumen y categoría. */
-    val title: String? = null,
-    val summary: String? = null,
-    val category: String? = null,
     /** Por qué no se usó Nano (si no se usó). */
     val nanoFailure: NanoEngine.Failure? = null,
 )
 
 /**
- * Convierte texto libre (lo que escribes, un mensaje o una captura) en tareas.
- * Primero Gemini Nano; si no se puede, reglas locales.
+ * Convierte texto libre (lo que escribes, dictas o compartes) en tareas.
+ *
+ * Gemini Nano separa las tareas y les pone título; las fechas, horas y repeticiones las deciden las
+ * reglas de [HeuristicParser] siempre que el texto las diga, porque los modelos pequeños fallan
+ * contando días y a veces se inventan una hora. Sin Nano, las reglas lo hacen todo.
  */
 object TaskExtractor {
 
     private val es = Locale.forLanguageTag("es-ES")
     private val json = Json { isLenient = true; ignoreUnknownKeys = true }
+    private val zone: ZoneId get() = ZoneId.systemDefault()
 
     private fun header(now: LocalDateTime): String {
         val day = now.dayOfWeek.getDisplayName(TextStyle.FULL, es)
@@ -64,205 +68,170 @@ object TaskExtractor {
     }
 
     private const val FORMAT = """Responde SOLO con un objeto JSON válido, sin explicaciones ni ``` , con esta forma exacta:
-{"apuntar": true, "tareas": [{"titulo": "...", "fecha": "AAAA-MM-DD", "hora": "HH:MM", "aviso_min": 15, "lugar": "..."}]}
-- "titulo": corto y claro (máx. 6 palabras), en español, empezando con mayúscula. Si es un plan con alguien, inclúyelo ("Biblioteca con Lucía").
+{"apuntar": true, "tareas": [{"titulo": "...", "fecha": "AAAA-MM-DD", "hora": "HH:MM", "aviso_min": 0, "lugar": "..."}]}
+- "titulo": corto y claro (máx. 8 palabras), en español, empezando con mayúscula. Conserva los nombres de personas ("Mandarle un audio a Marta"). Sin la fecha ni la hora.
 - "fecha": calcula las fechas relativas (mañana, el viernes, la semana que viene) a partir de hoy. null si no se dice.
-- "hora": formato 24 h. null si no se dice. Si dice "en X minutos", "dentro de media hora" o "en 2 horas", súmalo a la hora actual ("en 5 minutos" a las 10:03 = 10:08, fecha de hoy). Si la hora es de 1 a 7 y no dice "de la mañana", es de tarde ("a las 6" = 18:00, "el dentista a las 5" = 17:00); "de la tarde" o "de la noche" suman 12.
+- "hora": formato 24 h. null si no se dice ninguna hora: no te la inventes. Si la hora es de 1 a 7 y no dice "de la mañana", es de tarde ("a las 6" = 18:00).
 - "aviso_min": minutos de antelación para avisar (0 si es algo que hacer a esa hora, 15 para planes, 60 para viajes o citas médicas).
 - "lugar": null si no se menciona."""
 
     private fun commandPrompt(text: String, now: LocalDateTime) = """Eres el asistente de agenda de un móvil Pixel. ${header(now)}
-El usuario ha escrito lo siguiente para que lo apuntes. Puede contener una o varias tareas o recordatorios; sepáralos.
+El usuario te pide que apuntes lo siguiente. Puede contener una o varias tareas; sepáralas.
 $FORMAT
 
-Ejemplo: "recuérdame llamar al dentista el lunes y comprar pan a las 7"
-{"apuntar": true, "tareas": [{"titulo": "Llamar al dentista", "fecha": "<lunes>", "hora": null, "aviso_min": 0, "lugar": null}, {"titulo": "Comprar pan", "fecha": "<hoy>", "hora": "19:00", "aviso_min": 0, "lugar": null}]}
+Ejemplo: "recuérdame que tengo que llamar al dentista el lunes y comprar pan a las 7"
+{"apuntar": true, "tareas": [{"titulo": "Llamar al dentista", "fecha": "<lunes>", "hora": null, "aviso_min": 0, "lugar": null}, {"titulo": "Comprar pan", "fecha": null, "hora": "19:00", "aviso_min": 0, "lugar": null}]}
 
-Texto del usuario: "${text.trim()}"
+Texto del usuario: "${text.trim().take(1500)}"
 JSON:"""
 
-    private fun messagePrompt(text: String, sender: String?, app: String?, now: LocalDateTime) = """Eres el asistente de agenda de un móvil Pixel. ${header(now)}
-Te llega un mensaje. Decide si contiene algo que el usuario debería apuntar para no olvidarlo: un plan o quedada, una cita, un examen, una entrega, un pago, un encargo, algo que traer o comprar, con o sin fecha. Saludos, bromas, noticias, promociones, códigos y conversación normal NO se apuntan ("apuntar": false, "tareas": []).
+    private fun sharedPrompt(text: String, now: LocalDateTime) = """Eres el asistente de agenda de un móvil Pixel. ${header(now)}
+El usuario comparte contigo un texto (un mensaje, una web, un correo). Saca lo que debería apuntar: un plan, una cita, una entrega, un pago, un encargo. Si no hay nada, "apuntar": false y "tareas": [].
 $FORMAT
 
-Ejemplo: mensaje de Lucía "¿Quedamos mañana a las 5 en la biblioteca para repasar?"
-{"apuntar": true, "tareas": [{"titulo": "Biblioteca con Lucía", "fecha": "<mañana>", "hora": "17:00", "aviso_min": 15, "lugar": "Biblioteca"}]}
+Ejemplo: "¿Quedamos mañana a las 5 en la biblioteca para repasar?"
+{"apuntar": true, "tareas": [{"titulo": "Quedar para repasar", "fecha": "<mañana>", "hora": "17:00", "aviso_min": 15, "lugar": "Biblioteca"}]}
 
-Mensaje de ${sender ?: "alguien"}${app?.let { " ($it)" } ?: ""}: "${text.trim().take(1500)}"
+Texto: "${text.trim().take(1500)}"
 JSON:"""
 
-    private fun capturePrompt(ocr: String, now: LocalDateTime) = """Eres el asistente de un móvil Pixel que organiza capturas de pantalla. ${header(now)}
-Analiza la captura (imagen y texto reconocido) y responde SOLO con JSON:
-{"titulo": "título corto de la captura", "resumen": "una frase con lo importante", "categoria": "una de: Evento, Compra, Viaje, Receta, Lugar, Conversación, Documento, Entrada, Otro", "apuntar": true/false, "tareas": [{"titulo": "...", "fecha": "AAAA-MM-DD", "hora": "HH:MM", "aviso_min": 15, "lugar": "..."}]}
-"apuntar" es true solo si la captura muestra un evento, entrada, cita, plazo, envío, reserva o un plan con fecha u hora concretas.
-IGNORA las horas que no son planes: el reloj del móvil, la hora en que se envió un mensaje, horas de publicaciones o notificaciones. Una captura de una app cualquiera, una web, una foto o un chat sin plan → "apuntar": false. En la duda, false.
-Fechas relativas a partir de hoy. Horas en 24 h. null cuando no se sepa.
-
-Texto reconocido en la captura:
-\"\"\"${ocr.take(2500)}\"\"\"
-JSON:"""
-
+    /** Lo que escribes o dictas: siempre sale al menos una tarea. */
     suspend fun fromUserText(text: String, now: LocalDateTime = LocalDateTime.now()): Extraction {
-        val nano = runNano(commandPrompt(text, now), now, null, text, defaultRemind = 0)
-        if (nano is Result.Ok && nano.value.drafts.isNotEmpty()) return nano.value
-        val h = HeuristicParser.extract(text, null, fromUser = true, now = now)
-        return Extraction(true, listOfNotNull(h), byNano = false, nanoFailure = (nano as? Result.Fail)?.failure)
-    }
-
-    suspend fun fromMessage(text: String, sender: String?, app: String?, now: LocalDateTime = LocalDateTime.now()): Extraction {
-        val nano = runNano(messagePrompt(text, sender, app, now), now, null, text)
-        if (nano is Result.Ok) return nano.value
-        val h = HeuristicParser.extract(text, sender, fromUser = false, now = now)
-        return Extraction(h != null, listOfNotNull(h), byNano = false, nanoFailure = (nano as Result.Fail).failure)
-    }
-
-    suspend fun fromCapture(ocr: String, image: Bitmap?, now: LocalDateTime = LocalDateTime.now()): Extraction {
-        // Primero con imagen (multimodal); si el modelo no acepta imagen, solo texto.
-        var nano = runNano(capturePrompt(ocr, now), now, image, ocr)
-        if (nano is Result.Fail && image != null && nano.failure !is NanoEngine.Failure.Background) {
-            nano = runNano(capturePrompt(ocr, now), now, null, ocr)
-        }
-        if (nano is Result.Ok) return nano.value
-        val firstLine = ocr.lines().map { it.trim() }.firstOrNull { it.length in 4..60 }
-        // Sin Nano somos estrictos: hace falta una fecha y una pista de plan (cita, entrada, reunión…),
-        // no basta con ver una hora suelta (relojes, horas de mensajes).
-        val clean = ocr.lines().filterNot { HeuristicParser.isClockOnly(it) }.joinToString("\n")
-        val h = if (HeuristicParser.captureActionable(clean)) HeuristicParser.extract(clean, null, fromUser = false, now = now) else null
-        return Extraction(
-            actionable = h != null && h.dueAt != null,
-            drafts = listOfNotNull(h?.takeIf { it.dueAt != null }),
-            byNano = false,
-            title = firstLine,
-            category = guessCategory(ocr),
-            nanoFailure = (nano as Result.Fail).failure,
+        val parts = HeuristicParser.splitCommand(text)
+        return runCatching { askNano(commandPrompt(text, now)) }.fold(
+            onSuccess = { raws ->
+                if (raws.isNullOrEmpty()) Extraction(byRules(parts, now), byNano = false)
+                else Extraction(merge(raws, parts, text, now), byNano = true)
+            },
+            onFailure = {
+                if (it !is NanoEngine.NanoException) throw it
+                Extraction(byRules(parts, now), byNano = false, nanoFailure = it.failure)
+            },
         )
     }
 
-    private fun guessCategory(ocr: String): String {
-        val n = HeuristicParser.norm(ocr)
-        return when {
-            Regex("\\b(vuelo|embarque|tren|renfe|puerta|asiento|reserva de hotel|check-in)\\b").containsMatchIn(n) -> "Viaje"
-            Regex("\\b(entrada|concierto|evento|festival)\\b").containsMatchIn(n) -> "Entrada"
-            Regex("\\b(ingredientes|receta|horno|minutos de coccion)\\b").containsMatchIn(n) -> "Receta"
-            Regex("(€|eur\\b|precio|anadir al carrito|comprar|envio)").containsMatchIn(n) -> "Compra"
-            Regex("\\b(calle|avda|avenida|plaza|c/)\\b").containsMatchIn(n) -> "Lugar"
-            else -> "Otro"
-        }
-    }
+    /** Un texto compartido desde otra app: puede no tener nada que apuntar. */
+    suspend fun fromShared(text: String, now: LocalDateTime = LocalDateTime.now()): Extraction =
+        runCatching { askNano(sharedPrompt(text, now)) }.fold(
+            onSuccess = { raws ->
+                if (raws == null) Extraction(sharedByRules(text, now), byNano = false)
+                else Extraction(merge(raws, listOf(text), text, now), byNano = true)
+            },
+            onFailure = {
+                if (it !is NanoEngine.NanoException) throw it
+                Extraction(sharedByRules(text, now), byNano = false, nanoFailure = it.failure)
+            },
+        )
 
     // ---------------------------------------------------------------------------------------
 
-    private sealed interface Result {
-        data class Ok(val value: Extraction) : Result
-        data class Fail(val failure: NanoEngine.Failure) : Result
-    }
+    /** Una tarea tal como la da Nano, sin corregir. */
+    private class Raw(val title: String, val date: LocalDate?, val time: LocalTime?, val remind: Int, val location: String?)
 
-    private suspend fun runNano(prompt: String, now: LocalDateTime, image: Bitmap?, source: String, defaultRemind: Int = 30): Result = try {
-        val raw = NanoEngine.generate(prompt, image, what = if (image != null) "Leyendo la captura…" else "Entendiendo el mensaje…")
-        parse(raw, now, source, defaultRemind)?.let { Result.Ok(it) } ?: Result.Fail(NanoEngine.Failure.Error("Respuesta no válida"))
-    } catch (e: NanoEngine.NanoException) {
-        Result.Fail(e.failure)
-    }
-
-    private val morningCue = Regex("\\b(de la manana|por la manana|esta manana|madrugada|am|a\\.m\\.)\\b")
-
-    /**
-     * Varias tareas en una frase ("ir al gimnasio en 20 minutos y llamar a mamá a las 7"):
-     * se trocea el texto y cada trozo con hora relativa o ambigua corrige a la tarea que más
-     * se le parece por palabras del título.
-     */
-    private fun fixPerSegment(tareas: List<TaskDraft>, source: String, now: LocalDateTime): List<TaskDraft> {
-        val out = tareas.toMutableList()
-        val segments = source.split(Regex("(?i)\\s+y\\s+|[,;.\\n]+")).map { it.trim() }.filter { it.length > 3 }
-        for (seg in segments) {
-            val normSeg = HeuristicParser.norm(seg)
-            val best = out.indices.maxByOrNull { i ->
-                HeuristicParser.norm(out[i].title).split(' ').count { w -> w.length >= 4 && normSeg.contains(w) }
-            } ?: continue
-            val score = HeuristicParser.norm(out[best].title).split(' ').count { w -> w.length >= 4 && normSeg.contains(w) }
-            if (score == 0) continue
-            val t = out[best]
-            val rel = HeuristicParser.relativeEpoch(seg, now)
-            if (rel != null) { out[best] = t.copy(dueAt = rel, remindBeforeMin = 0); continue }
-            val ruleTime = HeuristicParser.parseWhen(seg, now).time ?: continue
-            val at = t.dueAt?.let { java.time.Instant.ofEpochMilli(it).atZone(zone) } ?: continue
-            if (at.toLocalTime() != ruleTime) {
-                out[best] = t.copy(dueAt = at.toLocalDate().atTime(ruleTime).atZone(zone).toInstant().toEpochMilli())
-            }
-        }
-        return out
-    }
-
-    private fun parse(raw: String, now: LocalDateTime, source: String, defaultRemind: Int): Extraction? {
-        val morning = morningCue.containsMatchIn(HeuristicParser.norm(source))
+    private suspend fun askNano(prompt: String): List<Raw>? {
+        val raw = NanoEngine.generate(prompt, what = "Entendiendo lo que has dicho…")
         val start = raw.indexOf('{')
         val end = raw.lastIndexOf('}')
         if (start < 0 || end <= start) return null
         val obj = runCatching { json.parseToJsonElement(raw.substring(start, end + 1)).jsonObject }.getOrNull() ?: return null
-        var tareas = (obj["tareas"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let { t -> draft(t, now, morning, defaultRemind) } }.orEmpty()
-        // Si solo hay una tarea y el texto dice claramente el día ("el sábado", "mañana", "12/03"),
-        // las reglas locales son infalibles con el calendario: corrigen la fecha de Nano si no coincide.
-        val ruleDate = HeuristicParser.parseWhen(source, now).date
-        if (tareas.size == 1 && ruleDate != null) {
-            val t = tareas[0]
-            val nanoDate = t.dueAt?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
-            if (nanoDate != ruleDate) {
-                val time = t.dueAt?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalTime() }
-                    ?: HeuristicParser.parseWhen(source, now).time ?: LocalTime.of(9, 0)
-                tareas = listOf(t.copy(dueAt = ruleDate.atTime(time).atZone(zone).toInstant().toEpochMilli()))
-            }
+        if ((obj["apuntar"] as? JsonPrimitive)?.booleanOrNull == false) return emptyList()
+        return (obj["tareas"] as? JsonArray)?.mapNotNull { e ->
+            val t = e as? JsonObject ?: return@mapNotNull null
+            val title = t.str("titulo") ?: return@mapNotNull null
+            Raw(
+                title = title,
+                date = t.str("fecha")?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() },
+                time = t.str("hora")?.let { s ->
+                    Regex("(\\d{1,2})[:.](\\d{2})").find(s)?.let { m ->
+                        runCatching { LocalTime.of(m.groupValues[1].toInt(), m.groupValues[2].toInt()) }.getOrNull()
+                    }
+                },
+                remind = (t["aviso_min"] as? JsonPrimitive)?.intOrNull?.coerceIn(0, 24 * 60) ?: 0,
+                location = t.str("lugar"),
+            )
         }
-        // "en 5 minutos", "dentro de media hora": hora actual + lo que diga, y aviso a esa hora.
-        val relative = HeuristicParser.relativeEpoch(source, now)
-        if (relative != null && tareas.size == 1) {
-            tareas = listOf(tareas[0].copy(dueAt = relative, remindBeforeMin = 0))
-        } else if (tareas.size == 1) {
-            // Horas ambiguas ("a las 6"): las reglas aplican siempre el mismo criterio
-            // (1–7 → tarde salvo "de la mañana"; "de la tarde/noche" → +12).
-            val ruleTime = HeuristicParser.parseWhen(source, now).time
-            val t = tareas[0]
-            val at = t.dueAt?.let { java.time.Instant.ofEpochMilli(it).atZone(zone) }
-            if (ruleTime != null && at != null && at.toLocalTime() != ruleTime) {
-                tareas = listOf(t.copy(dueAt = at.toLocalDate().atTime(ruleTime).atZone(zone).toInstant().toEpochMilli()))
-            }
-        } else if (tareas.size > 1) {
-            tareas = fixPerSegment(tareas, source, now)
-        }
-        // Nunca un aviso en el pasado: si no da tiempo a avisar antes, avisa a la hora.
-        val nowMs = now.atZone(zone).toInstant().toEpochMilli()
-        tareas = tareas.map { t ->
-            val due = t.dueAt
-            if (due != null && t.remindBeforeMin > 0 && due - t.remindBeforeMin * 60_000L < nowMs) t.copy(remindBeforeMin = 0) else t
-        }
-        val apuntar = obj.bool("apuntar") ?: tareas.isNotEmpty()
-        return Extraction(
-            actionable = apuntar && tareas.isNotEmpty(),
-            drafts = if (apuntar) tareas else emptyList(),
-            byNano = true,
-            title = obj.str("titulo"),
-            summary = obj.str("resumen"),
-            category = obj.str("categoria"),
-        )
     }
 
-    private fun draft(t: JsonObject, now: LocalDateTime, morningMentioned: Boolean, defaultRemind: Int): TaskDraft? {
-        val title = t.str("titulo")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val date = t.str("fecha")?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
-        var time = t.str("hora")?.let { s ->
-            Regex("(\\d{1,2})[:.](\\d{2})").find(s)?.let { m ->
-                runCatching { LocalTime.of(m.groupValues[1].toInt(), m.groupValues[2].toInt()) }.getOrNull()
+    /** Junta cada tarea de Nano con el trozo de texto del que sale, para corregirle la fecha y la hora. */
+    private fun merge(raws: List<Raw>, parts: List<String>, whole: String, now: LocalDateTime): List<TaskDraft> {
+        val shared = HeuristicParser.leadingDate(whole, now)
+        return raws.mapIndexed { i, r ->
+            val part = when {
+                raws.size == 1 -> whole
+                raws.size == parts.size -> parts[i]
+                else -> parts.maxByOrNull { score(r.title, it) }?.takeIf { score(r.title, it) > 0 }
+            }
+            if (part == null) {
+                draft(r.title, "", r.date?.takeIf { it != now.toLocalDate() }, r.time?.let { pm(it, whole) }, r.remind, r.location, now)
+            } else {
+                val w = HeuristicParser.parseWhen(part, now)
+                draft(
+                    r.title, part,
+                    // Nano pone «hoy» cuando no se dice el día: eso no cuenta como fecha.
+                    date = w.date ?: r.date?.takeIf { it != now.toLocalDate() } ?: shared.takeIf { raws.size > 1 },
+                    // Una hora de Nano solo vale si en el texto hay algún número: si no, se la ha inventado.
+                    time = w.time ?: r.time?.takeIf { HeuristicParser.mentionsNumber(part) }?.let { pm(it, part) },
+                    remind = r.remind, location = r.location, now = now,
+                )
             }
         }
-        // Nadie queda a las 3 de la madrugada: horas de 1 a 5 sin "de la mañana" son de tarde.
-        if (time != null && time.hour in 1..7 && !morningMentioned) time = time.plusHours(12)
-        val w = HeuristicParser.When(date, time)
-        return TaskDraft(
-            title = title.replaceFirstChar { it.titlecase() },
-            dueAt = HeuristicParser.toEpoch(w, now),
-            // Sin antelación indicada: a la hora si lo dices tú; 30 min antes si es un plan o evento detectado.
-            remindBeforeMin = (t["aviso_min"] as? JsonPrimitive)?.intOrNull?.coerceIn(0, 24 * 60) ?: defaultRemind,
-            location = t.str("lugar"),
+    }
+
+    private fun score(title: String, part: String): Int {
+        val p = HeuristicParser.norm(part)
+        return HeuristicParser.norm(title).split(' ').count { it.length >= 4 && p.contains(it) }
+    }
+
+    /** Nadie queda a las 3 de la madrugada: de 1 a 7 sin «de la mañana» es por la tarde. */
+    private fun pm(t: LocalTime, source: String): LocalTime =
+        if (t.hour in 1..7 && !HeuristicParser.saysMorning(source)) t.plusHours(12) else t
+
+    internal fun byRules(parts: List<String>, now: LocalDateTime): List<TaskDraft> {
+        val shared = parts.firstOrNull()?.let { HeuristicParser.leadingDate(it, now) }
+        return parts.map { p ->
+            val w = HeuristicParser.parseWhen(p, now)
+            draft(HeuristicParser.titleFromCommand(p), p, w.date ?: shared, w.time, 0, HeuristicParser.location(p), now)
+        }
+    }
+
+    private fun sharedByRules(text: String, now: LocalDateTime): List<TaskDraft> {
+        if (!HeuristicParser.mightBeActionable(text)) return emptyList()
+        val w = HeuristicParser.parseWhen(text, now)
+        return listOf(draft(HeuristicParser.titleFromMessage(text), text, w.date, w.time, 15, HeuristicParser.location(text), now))
+    }
+
+    /**
+     * La tarea final. Sin fecha ni hora se queda en el día de hoy (sin hora); si el texto dice «sin
+     * fecha», «cuando pueda»… se queda sin día y sale siempre hasta que la hagas.
+     */
+    private fun draft(title: String, part: String, date: LocalDate?, time: LocalTime?, remind: Int, location: String?, now: LocalDateTime): TaskDraft {
+        val today = now.toLocalDate()
+        val repeat = HeuristicParser.repeat(part)
+        // «Cada día» o «de lunes a viernes»: empieza ya, aunque el texto nombre un día.
+        var day = date.takeUnless { repeat == Repeat.DAILY || repeat == Repeat.WEEKDAYS }
+        // «Esta tarde» dicho por la noche: la hora ya pasó, se queda para hoy sin hora.
+        val guessed = time != null && HeuristicParser.isGuessedTime(part)
+        val hour = time.takeUnless { guessed && (day ?: today) == today && it!!.isBefore(now.toLocalTime()) }
+
+        val base = TaskDraft(
+            title = title.trim().replaceFirstChar { it.titlecase() }, location = location,
+            alarm = if (HeuristicParser.wantsAlarm(part)) true else null, repeat = repeat,
+            calendar = HeuristicParser.wantsCalendar(part),
         )
+        if (day == null && hour == null && repeat == null && HeuristicParser.wantsNoDate(part)) return base
+        if (hour == null) {
+            var d = day ?: today
+            if (repeat == Repeat.WEEKDAYS) d = Repeat.firstWeekday(d)
+            return base.copy(dueAt = Fmt.endOfDay(d), noTime = true)
+        }
+        // Solo la hora: hoy si aún no ha pasado; si no, mañana.
+        if (day == null) day = if (hour.isBefore(now.toLocalTime().withSecond(0).withNano(0))) today.plusDays(1) else today
+        if (repeat == Repeat.WEEKDAYS) day = Repeat.firstWeekday(day)
+        val due = day.atTime(hour).atZone(zone).toInstant().toEpochMilli()
+        val lead = HeuristicParser.leadMinutes(part) ?: if (HeuristicParser.relativeMinutes(part) != null || base.alarm == true) 0 else remind
+        // Nunca un aviso en el pasado: si no da tiempo a avisar antes, avisa a la hora.
+        val nowMs = now.atZone(zone).toInstant().toEpochMilli()
+        return base.copy(dueAt = due, remindBeforeMin = if (due - lead * 60_000L < nowMs) 0 else lead)
     }
 
     private fun JsonObject.str(key: String): String? {
@@ -271,8 +240,4 @@ JSON:"""
         val c = (e as? JsonPrimitive)?.content?.trim() ?: return null
         return c.takeUnless { it.isEmpty() || it.equals("null", true) }
     }
-
-    private fun JsonObject.bool(key: String): Boolean? = (this[key] as? JsonPrimitive)?.booleanOrNull
-
-    private val zone: ZoneId get() = ZoneId.systemDefault()
 }

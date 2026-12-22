@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Separadores del Refinado: onSurface al 9 %. -->
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:color="@android:color/system_on_surface_light" android:alpha="0.09" />
-</selector>

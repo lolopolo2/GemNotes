@@ -64,6 +64,7 @@ class AlarmActivity : ComponentActivity() {
         if (task == null || task.done) { finish(); return }
         val snooze = AppNotisApp.store.current.settings.snoozeMinutes
         showing = java.lang.ref.WeakReference(this); showingId = task.id
+        Notifier.showAlarm(applicationContext, task, snooze, quiet = true)
         startSound()
         window.decorView.postDelayed({ stopSound() }, stopAfterMs)
 
@@ -71,7 +72,7 @@ class AlarmActivity : ComponentActivity() {
             AppNotisTheme {
                 val pulse by rememberInfiniteTransition(label = "p")
                     .animateFloat(0.9f, 1.15f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "s")
-                AuroraBackground(Modifier.fillMaxSize(), intensity = 1.4f) {
+                AuroraBackground(Modifier.fillMaxSize()) {
                     Column(
                         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -82,7 +83,7 @@ class AlarmActivity : ComponentActivity() {
                         }
                         Spacer(Modifier.height(24.dp))
                         Text(
-                            task.dueAt?.let { Fmt.time(it) } ?: "Ahora",
+                            task.dueAt?.takeIf { !task.noTime }?.let { Fmt.time(it) } ?: "Ahora",
                             style = MaterialTheme.typography.displayLarge.copy(fontSize = 72.sp), color = Nx.Text,
                         )
                         Spacer(Modifier.height(8.dp))

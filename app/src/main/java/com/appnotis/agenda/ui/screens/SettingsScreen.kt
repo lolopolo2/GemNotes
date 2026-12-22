@@ -1,8 +1,6 @@
 package com.appnotis.agenda.ui.screens
 
-import android.content.pm.PackageManager
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Inventory2
@@ -35,7 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -61,6 +58,9 @@ import com.appnotis.agenda.ui.components.GlassCard
 import com.appnotis.agenda.ui.components.Bubbles
 import com.appnotis.agenda.ui.components.Sparkle
 import com.appnotis.agenda.ui.theme.Nx
+import androidx.compose.material.icons.outlined.Event
+import com.appnotis.agenda.calendar.CalendarRepo
+import com.appnotis.agenda.calendar.CalendarWriter
 
 @Composable
 fun SettingsScreen(
@@ -69,15 +69,13 @@ fun SettingsScreen(
     nanoStatus: NanoEngine.Status,
     nanoModel: String?,
     nanoBytes: Long?,
-    busy: Boolean,
     contentPadding: PaddingValues,
     onPermission: (Permissions.Kind) -> Unit,
+    /** Ejecuta algo que necesita el calendario, pidiendo antes el permiso si falta. */
+    withCalendar: (() -> Unit) -> Unit,
     onDownloadNano: () -> Unit,
     onSettings: ((Settings) -> Settings) -> Unit,
-    onTestLive: () -> Unit,
-    onTestDetector: (String) -> Unit,
-    onDeleteTasks: (Boolean?) -> Unit = {},
-    onPlanHistory: (Boolean) -> Unit = {},
+    onDeleteTasks: (Boolean?) -> Unit,
 ) {
     val s = state.settings
     val ctx = LocalContext.current
@@ -110,128 +108,112 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Todo se procesa con AICore dentro del Pixel. Android solo deja usar Nano con la app abierta, así que en segundo plano se usan reglas locales y Nano repasa las propuestas al abrir la app.",
+                    "Entiende dentro del Pixel lo que escribes o dictas en Planes. Nada sale de tu móvil.",
                     style = MaterialTheme.typography.bodySmall, color = Nx.TextFaint,
                 )
             }
         }
-        // ---- Permisos ----
-        item(key = "perms") {
-            val shown = listOfNotNull(perms.listener, perms.accessibility, perms.post, perms.promoted.takeIf { s.liveEnabled }, perms.exact, perms.media.takeIf { s.screenshotsEnabled }, perms.fullScreen)
-            val ok = shown.count { it }
+        // ---- Avisos ----
+        item(key = "alerts") {
             Group(
-                "perms", open, toggle, Icons.Outlined.Shield, if (ok == shown.size) Nx.Green else Nx.Amber,
-                "Permisos", if (ok == shown.size) "Todo listo · ${shown.size} activados" else "$ok de ${shown.size} activados · toca para revisar",
-            ) {
-                item(0.dp) {
-                    Text(
-                        "Toca uno para abrir su ajuste de Android y activarlo o quitarlo.",
-                        style = MaterialTheme.typography.bodySmall, color = Nx.TextDim,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    )
-                }
-                item(0.dp) { PermRow("Leer notificaciones", "Para detectar planes en tus mensajes", perms.listener) { onPermission(Permissions.Kind.LISTENER) } }
-                item(0.dp) { PermRow("Píldora en pantalla", "Accesibilidad: propone el recordatorio al instante, también dentro del chat", perms.accessibility) { onPermission(Permissions.Kind.ACCESSIBILITY) } }
-                item(0.dp) { PermRow("Mostrar notificaciones", "Recordatorios y propuestas", perms.post) { onPermission(Permissions.Kind.POST) } }
-                if (s.liveEnabled) item(0.dp) { PermRow("Live Updates", "Barra de progreso en la pantalla de bloqueo", perms.promoted) { onPermission(Permissions.Kind.PROMOTED) } }
-                item(0.dp) { PermRow("Alarmas exactas", "Para que el aviso suene a la hora justa", perms.exact) { onPermission(Permissions.Kind.EXACT) } }
-                if (s.screenshotsEnabled) item(0.dp) { PermRow("Fotos (capturas)", "Para las capturas inteligentes", perms.media) { onPermission(Permissions.Kind.MEDIA) } }
-                item(0.dp) { PermRow("Pantalla completa", "Para las tareas en formato alarma", perms.fullScreen) { onPermission(Permissions.Kind.FULLSCREEN) } }
-            }
-        }
-        // ---- Detector de planes ----
-        item(key = "detector") {
-            val pm = ctx.packageManager
-            val installed = remember(s.watchedApps) {
-                (Settings.KNOWN_APPS + s.watchedApps).distinct().mapNotNull { pkg ->
-                    runCatching { pkg to pm.getApplicationLabel(pm.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0))).toString() }.getOrNull()
-                }.sortedBy { it.second }
-            }
-            val reading = installed.filter { it.first in s.watchedApps }.map { it.second }
-            Group(
-                "detector", open, toggle, Icons.Outlined.AutoAwesome, Nx.Violet, "Detector de planes",
-                if (!s.listenEnabled) "Apagado"
-                else listOf(
-                    if (reading.isEmpty()) "Ninguna app" else reading.take(2).joinToString(", ") + if (reading.size > 2) " y ${reading.size - 2} más" else "",
-                    if (s.planHistory) "con historial" else "sin historial",
+                "alerts", open, toggle, Icons.Outlined.NotificationsActive, Nx.Amber, "Avisos y recordatorios",
+                listOf(
+                    if (s.alarmByDefault) "Como alarma" else "Notificación",
+                    when (s.nudgeEveryHours) { 0 -> "sin repaso"; 1 -> "repaso cada hora"; else -> "repaso cada ${s.nudgeEveryHours} h" },
                 ).joinToString(" · "),
             ) {
-                item { ToggleRow("Analizar mensajes", s.listenEnabled) { v -> onSettings { it.copy(listenEnabled = v) } } }
-                item { ToggleRow("Analizar capturas nuevas", s.screenshotsEnabled) { v -> onSettings { it.copy(screenshotsEnabled = v) } } }
                 item {
-                    ToggleRow("Guardar el historial de planes", s.planHistory, onPlanHistory)
-                    Text(
-                        "Los planes que aceptas o ignoras se quedan en la pestaña Planes, solo en tu móvil. Al apagarlo se borra el que hay.",
-                        color = Nx.TextFaint, style = MaterialTheme.typography.bodySmall,
-                    )
+                    Text("Si no miras Ango, recuérdame lo que me queda", color = Nx.Text, style = MaterialTheme.typography.bodyLarge)
+                    Text("Si pasa este tiempo sin abrirla y tienes algo sin hacer (de hoy, atrasado o sin fecha), te avisa. Entre las 9:00 y las 22:00.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                    ChoiceChips(listOf(0 to "Nunca", 1 to "1 h", 2 to "2 h", 3 to "3 h", 4 to "4 h", 6 to "6 h"), s.nudgeEveryHours) { v ->
+                        onSettings { it.copy(nudgeEveryHours = v) }
+                    }
                 }
                 item {
-                    Text("Apps que se leen", style = MaterialTheme.typography.titleSmall, color = Nx.Text)
-                    if (installed.isEmpty()) Text("No encuentro apps de mensajería instaladas.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
-                    installed.forEach { (pkg, label) ->
-                        ToggleRow(label, pkg in s.watchedApps) { v ->
-                            onSettings { it.copy(watchedApps = if (v) it.watchedApps + pkg else it.watchedApps - pkg) }
+                    Text("Si quitas un aviso sin hacerlo, vuelve a avisar en…", color = Nx.Text, style = MaterialTheme.typography.bodyLarge)
+                    Text("Hasta 3 veces o hasta que pulses «Hecho».", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                    ChoiceChips(listOf(0 to "Nunca", 15 to "15 min", 30 to "30 min", 60 to "1 h"), s.renotifyMin) { v ->
+                        onSettings { it.copy(renotifyMin = v) }
+                    }
+                }
+                item {
+                    ToggleRow("Tareas nuevas como alarma", s.alarmByDefault) { v -> onSettings { it.copy(alarmByDefault = v) } }
+                    Text("Alarma = pantalla completa con sonido hasta que la atiendas. Puedes cambiarlo en cada tarea al editarla.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                }
+                item {
+                    Text("Posponer: ${s.snoozeMinutes} min", color = Nx.Text, style = MaterialTheme.typography.bodyLarge)
+                    Slider(
+                        value = s.snoozeMinutes.toFloat(), onValueChange = { v -> onSettings { it.copy(snoozeMinutes = v.toInt().coerceAtLeast(1)) } },
+                        valueRange = 1f..60f,
+                        colors = SliderDefaults.colors(thumbColor = Nx.SoftBlue, activeTrackColor = Nx.Violet),
+                    )
+                }
+            }
+        }
+        // ---- Google Calendar ----
+        item(key = "calendar") {
+            val calOn = s.calendar && CalendarRepo.granted(ctx)
+            Group(
+                "calendar", open, toggle, Icons.Outlined.Event, Nx.SoftBlue, "Google Calendar",
+                if (!calOn) "Apagado" else if (s.calendarAlways && perms.calendar) "Se ve en Ango · apunta todo lo que tenga fecha" else "Se ve en Ango · apuntas lo que tú elijas",
+            ) {
+                item {
+                    ToggleRow("Ver mis eventos en Ango", calOn) { v ->
+                        if (v) withCalendar { onSettings { it.copy(calendar = true) } } else onSettings { it.copy(calendar = false) }
+                    }
+                    Text("Salen en Hoy y en el widget, junto a tus tareas.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                }
+                item {
+                    ToggleRow("Apuntar siempre también en Google Calendar", s.calendarAlways && perms.calendar) { v ->
+                        if (v) withCalendar { onSettings { it.copy(calendarAlways = true) } } else onSettings { it.copy(calendarAlways = false) }
+                    }
+                    Text(
+                        "Todo lo nuevo que tenga fecha. Apagado, lo eliges en cada tarea con el botón «Google Calendar» o diciendo «apúntalo en el calendario».",
+                        color = Nx.TextDim, style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (perms.calendar) item {
+                    val targets = remember(perms.calendar) { CalendarWriter.targets(ctx) }
+                    Text("En qué calendario", color = Nx.Text, style = MaterialTheme.typography.bodyLarge)
+                    if (targets.isEmpty()) Text("No encuentro ningún calendario en el que pueda escribir.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                    val chosen = targets.firstOrNull { it.id == s.calendarId } ?: targets.firstOrNull()
+                    targets.forEach { t ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onSettings { it.copy(calendarId = t.id) } },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            androidx.compose.material3.RadioButton(selected = t == chosen, onClick = { onSettings { it.copy(calendarId = t.id) } })
+                            Column(Modifier.weight(1f)) {
+                                Text(t.name, color = Nx.Text, style = MaterialTheme.typography.bodyMedium)
+                                if (t.account != t.name) Text(t.account, color = Nx.TextFaint, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }
             }
         }
-        // ---- Inicio y widgets ----
+        // ---- Widget ----
         item(key = "widget") {
-            val extras = listOfNotNull(
-                "códigos".takeIf { s.codesInWidget }, "avisos".takeIf { s.alertsInWidget },
-                "calendario".takeIf { s.calendar }, "resumen nocturno".takeIf { s.nightDigest },
-            )
+            val extras = listOfNotNull("códigos".takeIf { s.codesInWidget }, "banco y llamadas".takeIf { s.alertsInWidget })
             Group(
-                "widget", open, toggle, Icons.Outlined.Widgets, Nx.SoftBlue, "Inicio y widgets",
-                (if (s.widgetStyle == "expressive") "Expressive" else "Refinado") + if (extras.isEmpty()) "" else " · " + (if (extras.size > 2) extras.take(2).joinToString(", ") + " y ${extras.size - 2} más" else extras.joinToString(" y ")),
+                "widget", open, toggle, Icons.Outlined.Widgets, Nx.Violet, "Widget",
+                if (extras.isEmpty()) "Solo tu día" else "Tu día, " + extras.joinToString(" y "),
             ) {
                 item {
-                    Text("Estilo del widget", color = Nx.Text, style = MaterialTheme.typography.bodyLarge)
-                    Text("Siempre con los colores del sistema. Cambia al momento en la pantalla de inicio.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(10.dp))
-                    WidgetStyleRow(s.widgetStyle) { st -> onSettings { it.copy(widgetStyle = st) } }
-                }
-                item {
                     ToggleRow("Códigos de verificación", s.codesInWidget) { v -> onSettings { it.copy(codesInWidget = v) } }
-                    Text(
-                        "Si llega un código (Gmail, SMS, el banco…), el widget lo enseña con un botón para copiarlo. Se queda solo en memoria, caduca en unos minutos y nunca se guarda ni sale del móvil.",
-                        color = Nx.TextFaint, style = MaterialTheme.typography.bodySmall,
-                    )
+                    Text("Los que llegan al correo o del banco. Se quedan solo en memoria, caducan en unos minutos y no se guardan.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                    if (s.codesInWidget) {
+                        Spacer(Modifier.height(8.dp))
+                        ToggleRow("También los códigos por SMS", s.smsCodes) { v -> onSettings { it.copy(smsCodes = v) } }
+                        Text("Para eso hay que mirar los avisos de la app de mensajes. Apagado, no se leen.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
                 item {
                     ToggleRow("Avisos importantes", s.alertsInWidget) { v -> onSettings { it.copy(alertsInWidget = v) } }
-                    Text(
-                        "Llamadas perdidas, movimientos y alertas del banco, la linterna encendida (con un botón para apagarla) y la batería casi agotada salen en el widget antes que tu día. Se detectan con reglas en el móvil, solo en memoria, y se quitan solos al quitar la notificación.",
-                        color = Nx.TextFaint, style = MaterialTheme.typography.bodySmall,
-                    )
+                    Text("Movimientos del banco, llamadas perdidas, la linterna encendida y la batería casi agotada.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
                 }
                 item {
-                    // Permiso opcional: solo se pide al activar el interruptor.
-                    var calOk by remember { mutableStateOf(com.appnotis.agenda.calendar.CalendarRepo.granted(ctx)) }
-                    val askCal = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
-                        calOk = ok
-                        if (ok) onSettings { it.copy(calendar = true) }
-                        else android.widget.Toast.makeText(ctx, "Sin permiso no puedo leer el calendario. Puedes darlo en Ajustes del sistema > Apps > GemNotes > Permisos.", android.widget.Toast.LENGTH_LONG).show()
-                    }
-                    ToggleRow("Eventos del calendario", s.calendar && calOk) { v ->
-                        when {
-                            !v -> onSettings { it.copy(calendar = false) }
-                            com.appnotis.agenda.calendar.CalendarRepo.granted(ctx) -> { calOk = true; onSettings { it.copy(calendar = true) } }
-                            else -> askCal.launch(android.Manifest.permission.READ_CALENDAR)
-                        }
-                    }
-                    Text(
-                        "Lee los eventos de hoy y mañana de tu calendario (Google Calendar y los demás del móvil) para enseñarlos en Hoy y en los widgets, ordenados con tus tareas. Pide el permiso «Calendario»: solo lectura, no cambia nada y no sale del móvil.",
-                        color = Nx.TextFaint, style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                item {
-                    ToggleRow("Resumen al despertar", s.nightDigest) { v -> onSettings { it.copy(nightDigest = v) } }
-                    Text(
-                        "Con la pantalla apagada, guarda el texto de los avisos que llegan. Si pasas 5 horas o más sin usar el móvil, al desbloquearlo el widget te resume lo importante (con Gemini Nano al abrir la app). Todo se queda en el móvil y se borra solo en un día y medio.",
-                        color = Nx.TextFaint, style = MaterialTheme.typography.bodySmall,
-                    )
+                    Text("Ango solo mira los avisos del correo, del banco y del teléfono. Los de WhatsApp y las demás apps de mensajes, no.", color = Nx.TextFaint, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -243,76 +225,40 @@ fun SettingsScreen(
             ) {
                 item {
                     Text("Color de la app", color = Nx.Text, style = MaterialTheme.typography.bodyLarge)
-                    Text("Se aplica igual en tema claro y oscuro. «Sistema» usa los colores de Android, como los widgets.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                    Text("Se aplica igual en tema claro y oscuro. «Sistema» usa los colores de Android.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(10.dp))
                     PaletteRow(s.themeColor) { key -> onSettings { it.copy(themeColor = key) } }
                 }
             }
         }
-        // ---- Avisos ----
-        item(key = "alerts") {
+        // ---- Permisos ----
+        item(key = "perms") {
+            val shown = listOf(perms.post, perms.exact, perms.fullScreen, perms.listener, perms.calendar, perms.mic)
+            val ok = shown.count { it }
             Group(
-                "alerts", open, toggle, Icons.Outlined.NotificationsActive, Nx.Amber, "Avisos y recordatorios",
-                listOf(
-                    if (s.alarmByDefault) "Como alarma" else "Notificación",
-                    if (s.liveEveryHours == 0) "sin recordatorios" else if (s.liveEveryHours == 1) "repaso cada hora" else "repaso cada ${s.liveEveryHours} h",
-                ).joinToString(" · "),
+                "perms", open, toggle, Icons.Outlined.Shield, if (ok == shown.size) Nx.Green else Nx.Amber,
+                "Permisos", if (ok == shown.size) "Todo listo · ${shown.size} activados" else "$ok de ${shown.size} activados · toca para revisar",
             ) {
-                item {
-                    ToggleRow("Tareas nuevas como alarma", s.alarmByDefault) { v -> onSettings { it.copy(alarmByDefault = v) } }
-                    Text("Alarma = pantalla completa con sonido hasta que la atiendas. Puedes cambiarlo en cada tarea al editarla.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
-                    if (!perms.fullScreen) PermRow("Pantalla completa", "Necesario para el formato alarma", false) { onPermission(Permissions.Kind.FULLSCREEN) }
-                }
-                item {
-                    Text("Si lo quitas sin hacerlo, vuelve a avisar en…", color = Nx.Text, style = MaterialTheme.typography.bodyLarge)
-                    Text("Si quitas o abres un aviso y la tarea sigue sin marcar, te lo recuerda otra vez pasado este tiempo, hasta 3 veces o hasta que pulses «Hecho».", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
-                    ChoiceChips(listOf(0 to "Nunca", 15 to "15 min", 30 to "30 min", 60 to "1 h"), s.renotifyMin) { v ->
-                        onSettings { it.copy(renotifyMin = v) }
-                    }
-                }
-                item {
-                    Text("Recordarte lo que te queda", color = Nx.Text, style = MaterialTheme.typography.bodyLarge)
-                    Text("Un aviso silencioso con tus tareas pendientes de hoy, cada cierto tiempo (de 8:00 a 23:00 y solo si te queda algo).", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
-                    ChoiceChips(listOf(0 to "Nunca", 1 to "Cada hora", 2 to "Cada 2 h", 3 to "Cada 3 h", 4 to "Cada 4 h"), s.liveEveryHours) { v ->
-                        onSettings { it.copy(liveEveryHours = v) }
-                    }
-                }
-                item {
-                    ToggleRow("Usar Live Update", s.liveEnabled) { v -> onSettings { it.copy(liveEnabled = v) } }
-                    Text("En vez del aviso normal, una barra de progreso en la barra de estado y la pantalla de bloqueo (también al completar algo).", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
-                    if (s.liveEnabled) {
-                        Spacer(Modifier.height(10.dp))
-                        Text("Tiempo en pantalla", color = Nx.Text, style = MaterialTheme.typography.bodyMedium)
-                        Text("Se queda hasta que la quites o hasta que pase este tiempo.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
-                        ChoiceChips(listOf(15 to "15 s", 30 to "30 s", 60 to "1 min", 120 to "2 min", 300 to "5 min", 600 to "10 min", 900 to "15 min", 1800 to "30 min"), s.liveUpdateSeconds) { v ->
-                            onSettings { it.copy(liveUpdateSeconds = v) }
-                        }
-                    }
-                }
-                item {
-                    Text("Posponer: ${s.snoozeMinutes} min", color = Nx.Text, style = MaterialTheme.typography.bodyLarge)
-                    Slider(
-                        value = s.snoozeMinutes.toFloat(), onValueChange = { v -> onSettings { it.copy(snoozeMinutes = v.toInt().coerceAtLeast(1)) } },
-                        valueRange = 1f..60f,
-                        colors = SliderDefaults.colors(thumbColor = Nx.SoftBlue, activeTrackColor = Nx.Violet),
-                    )
-                    OutlinedButton(onClick = onTestLive) { Text(if (s.liveEnabled) "Probar Live Update" else "Probar aviso") }
-                }
+                item(0.dp) { PermRow("Mostrar notificaciones", "Tus recordatorios", perms.post) { onPermission(Permissions.Kind.POST) } }
+                item(0.dp) { PermRow("Alarmas exactas", "Para que el aviso suene a la hora justa", perms.exact) { onPermission(Permissions.Kind.EXACT) } }
+                item(0.dp) { PermRow("Pantalla completa", "Para las tareas en formato alarma", perms.fullScreen) { onPermission(Permissions.Kind.FULLSCREEN) } }
+                item(0.dp) { PermRow("Leer notificaciones", "Códigos, banco y llamadas perdidas, solo para el widget", perms.listener) { onPermission(Permissions.Kind.LISTENER) } }
+                item(0.dp) { PermRow("Calendario", "Ver tus eventos y apuntar en él lo que elijas", perms.calendar) { onPermission(Permissions.Kind.CALENDAR) } }
+                item(0.dp) { PermRow("Micrófono", "Para dictar en Planes. Se pide la primera vez que lo usas", perms.mic) { onPermission(Permissions.Kind.MIC) } }
             }
         }
-        // ---- Datos y pruebas ----
+        // ---- Datos ----
         item(key = "data") {
             var ask by remember { mutableStateOf<Int?>(null) } // 0 completadas, 1 pendientes, 2 todas
-            var sample by remember { mutableStateOf("¿Quedamos mañana a las 5 en la biblioteca para repasar?") }
             val done = state.tasks.count { it.done }
             val pending = state.tasks.size - done
             Group(
-                "data", open, toggle, Icons.Outlined.Inventory2, Nx.TextDim, "Datos y pruebas",
+                "data", open, toggle, Icons.Outlined.Inventory2, Nx.TextDim, "Datos",
                 "${state.tasks.size} ${if (state.tasks.size == 1) "tarea guardada" else "tareas guardadas"} · todo en tu móvil",
             ) {
                 item {
                     Text("Limpiar agenda", color = Nx.Text, style = MaterialTheme.typography.bodyLarge)
-                    Text("Borra tareas de golpe. Se cancelan también sus avisos.", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
+                    Text("Borra tareas de golpe, con sus avisos. Las pendientes también se quitan de Google Calendar.", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
                     Spacer(Modifier.height(8.dp))
                     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -323,14 +269,6 @@ fun SettingsScreen(
                             colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         ) { Text("Todas (${state.tasks.size})") }
                     }
-                }
-                item {
-                    Text("Probar el detector", color = Nx.Text, style = MaterialTheme.typography.bodyLarge)
-                    Text("Simula un mensaje entrante y mira qué propone.", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(sample, { sample = it }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = glassFieldColors(), minLines = 2)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = { onTestDetector(sample) }, enabled = !busy) { Text(if (busy) "Analizando…" else "Simular mensaje de Lucía") }
                 }
             }
             ask?.let { k ->
@@ -394,9 +332,6 @@ private fun Group(
         if (expanded) build()
     }
 }
-
-@Composable
-private fun Header(t: String) = Text(t.uppercase(), style = MaterialTheme.typography.labelSmall, color = Nx.TextFaint, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
 
 @Composable
 private fun PermRow(title: String, sub: String, ok: Boolean, onFix: () -> Unit) {
@@ -471,68 +406,3 @@ private fun PaletteRow(selected: String, onSelect: (String) -> Unit) {
     }
 }
 
-/** Dos tarjetas con una miniatura de cada estilo del widget. */
-@Composable
-private fun WidgetStyleRow(selected: String, onSelect: (String) -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-        listOf("refinado" to "Refinado", "expressive" to "Expressive").forEach { (key, label) ->
-            val sel = key == selected
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(20.dp))
-                    .border(if (sel) 2.dp else 1.dp, if (sel) cs.primary else cs.outlineVariant, RoundedCornerShape(20.dp))
-                    .clickable { onSelect(key) }
-                    .padding(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                // Miniatura: la forma general de cada estilo.
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(74.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (key == "refinado") cs.surfaceContainerHighest.copy(alpha = 0.7f) else cs.surfaceContainer)
-                        .padding(8.dp),
-                ) {
-                    if (key == "refinado") {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(6.dp).clip(CircleShape).background(cs.primary))
-                            Spacer(Modifier.width(4.dp))
-                            Box(Modifier.width(30.dp).height(5.dp).clip(CircleShape).background(cs.primary.copy(alpha = 0.6f)))
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Box(Modifier.fillMaxWidth(0.8f).height(10.dp).clip(CircleShape).background(cs.onSurface))
-                        Spacer(Modifier.height(4.dp))
-                        Box(Modifier.fillMaxWidth(0.5f).height(5.dp).clip(CircleShape).background(cs.onSurfaceVariant.copy(alpha = 0.6f)))
-                        Spacer(Modifier.weight(1f))
-                        Box(Modifier.width(44.dp).height(12.dp).clip(CircleShape).background(cs.inverseSurface))
-                    } else {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(cs.primaryContainer))
-                            Spacer(Modifier.width(4.dp))
-                            Box(Modifier.width(30.dp).height(5.dp).clip(CircleShape).background(cs.onSurfaceVariant.copy(alpha = 0.6f)))
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Row(
-                            Modifier.fillMaxWidth().height(26.dp).clip(RoundedCornerShape(10.dp)).background(cs.primaryContainer).padding(horizontal = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.weight(1f).height(7.dp).clip(CircleShape).background(cs.onPrimaryContainer))
-                            Spacer(Modifier.width(6.dp))
-                            Box(Modifier.size(16.dp).clip(RoundedCornerShape(6.dp)).background(cs.primary))
-                        }
-                        Spacer(Modifier.weight(1f))
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(4.dp)).background(cs.secondaryContainer))
-                            Box(Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(4.dp)).background(cs.secondaryContainer))
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(label, style = MaterialTheme.typography.labelLarge, color = if (sel) cs.primary else Nx.Text)
-            }
-        }
-    }
-}

@@ -45,7 +45,7 @@ import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** Cómo está Gemi, la estrellita de GemNotes. */
+/** Cómo está Gemi, la estrellita de Ango. */
 enum class Mood { Idle, Sleep, Happy, Private }
 
 /**

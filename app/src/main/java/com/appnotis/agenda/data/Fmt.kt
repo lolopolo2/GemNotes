@@ -34,15 +34,15 @@ object Fmt {
 
     fun dayTime(ms: Long) = "${day(ms)} · ${time(ms)}"
 
+    /** Final del día (23:59): el momento de una tarea que tiene día pero no hora. */
+    fun endOfDay(d: LocalDate): Long = d.atTime(23, 59).atZone(zone).toInstant().toEpochMilli()
+
+    /** Cuándo es una tarea: "19:00", "Mañana · 19:00" o "Mañana" si no tiene hora. null si no hay nada que decir. */
+    fun due(t: Task, withDay: Boolean): String? = t.dueAt?.let {
+        if (t.noTime) (if (withDay) day(it) else null) else if (withDay) dayTime(it) else time(it)
+    }
+
     fun longDate(d: LocalDate = LocalDate.now(zone)): String =
         d.format(DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", es)).replaceFirstChar { it.uppercase() }
 
-    fun greeting(): String {
-        val h = java.time.LocalTime.now(zone).hour
-        return when (h) {
-            in 6..12 -> "Buenos días"
-            in 13..20 -> "Buenas tardes"
-            else -> "Buenas noches"
-        }
-    }
 }

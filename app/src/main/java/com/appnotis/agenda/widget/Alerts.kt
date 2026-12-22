@@ -23,6 +23,9 @@ object AlertDetector {
         RegexOption.IGNORE_CASE,
     )
     private val dialerPkg = setOf("com.google.android.dialer", "com.android.dialer", "com.samsung.android.dialer", "com.android.server.telecom")
+    fun isBank(pkg: String) = bankPkg.containsMatchIn(pkg)
+    fun isDialer(pkg: String) = pkg in dialerPkg
+
     private val money = Regex("\\d+(?:[.,]\\d{1,2})?\\s?(?:€|eur\\b)|€\\s?\\d", RegexOption.IGNORE_CASE)
     private val moneyWords = Regex(
         "cargo|compra|pago|pagad|pagaste|transferencia|bizum|recibid|recibiste|ingreso|movimiento|tarjeta|" +

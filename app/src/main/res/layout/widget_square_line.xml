@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Una frase grande del 2×2 (titular o punto del resumen). -->
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/sq_line"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:gravity="top|start"
-    android:maxLines="3" android:ellipsize="end"
-    android:textSize="17sp" android:textStyle="bold" android:lineSpacingExtra="1dp"
-    android:textColor="@color/sq_text" />

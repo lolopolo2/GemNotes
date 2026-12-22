@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Zona del 2×2 que va rotando con un fundido (puntos del resumen de la noche, o «después»). -->
-<ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/sq_flipper"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:autoStart="true" android:flipInterval="7000"
-    android:inAnimation="@anim/sq_in" android:outAnimation="@anim/sq_out"
-    android:measureAllChildren="false" />

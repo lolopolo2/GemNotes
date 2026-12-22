@@ -1,13 +1,11 @@
 package com.appnotis.agenda.ai
 
-import android.graphics.Bitmap
 import android.util.Log
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.GenAiException
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
-import com.google.mlkit.genai.prompt.ImagePart
 import com.google.mlkit.genai.prompt.TextPart
 import com.google.mlkit.genai.prompt.generateContentRequest
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -102,7 +100,7 @@ object NanoEngine {
      * Genera texto con Nano. Lanza [NanoException] si no se puede (segundo plano,
      * modelo no disponible, error), para que el llamador use las reglas locales.
      */
-    suspend fun generate(prompt: String, image: Bitmap? = null, maxTokens: Int = 400, what: String = "Gemini Nano está pensando…"): String = lock.withLock {
+    suspend fun generate(prompt: String, maxTokens: Int = 400, what: String = "Gemini Nano está pensando…"): String = lock.withLock {
         // AICore rechaza las peticiones sin una pantalla nuestra delante: no lo despertamos para nada.
         val visible = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         if (!visible) throw NanoException(Failure.Background)
@@ -111,18 +109,10 @@ object NanoEngine {
         }
         com.appnotis.agenda.widget.Signals.aiStart(what)
         try {
-            val request = if (image != null) {
-                generateContentRequest(ImagePart(image), TextPart(prompt)) {
-                    temperature = 0.1f
-                    topK = 10
-                    maxOutputTokens = maxTokens
-                }
-            } else {
-                generateContentRequest(TextPart(prompt)) {
-                    temperature = 0.1f
-                    topK = 10
-                    maxOutputTokens = maxTokens
-                }
+            val request = generateContentRequest(TextPart(prompt)) {
+                temperature = 0.1f
+                topK = 10
+                maxOutputTokens = maxTokens
             }
             val text = model.generateContent(request).candidates.firstOrNull()?.text.orEmpty()
             Log.d(TAG, "Nano respondió (${text.length} car.)")
@@ -139,6 +129,8 @@ object NanoEngine {
                     else -> Failure.Error(e.message ?: "Error ${e.errorCode}")
                 }
             )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: NanoException) {
             throw e
         } catch (e: Exception) {

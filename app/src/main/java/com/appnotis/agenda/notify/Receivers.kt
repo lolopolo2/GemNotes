@@ -41,7 +41,6 @@ class ReminderReceiver : BroadcastReceiver() {
             } else {
                 ReminderScheduler.setAgainCount(ctx, id, 0)
                 show(ctx, task, settings, again = false)
-                LiveProgress.show(ctx, focusTaskId = task.id)
                 ReminderScheduler.scheduleAgain(ctx, id, settings.renotifyMin)
             }
         }
@@ -61,10 +60,8 @@ class ActionReceiver : BroadcastReceiver() {
         val ctx = context.applicationContext
         async {
             when (intent.action) {
-                ACTION_DONE -> { com.appnotis.agenda.AlarmActivity.dismiss(id); TaskOps.setDone(ctx, id, true); Notifier.cancelDigest(ctx) }
+                ACTION_DONE -> { com.appnotis.agenda.AlarmActivity.dismiss(id); TaskOps.setDone(ctx, id, true); Notifier.cancelNudge(ctx) }
                 ACTION_SNOOZE -> { com.appnotis.agenda.AlarmActivity.dismiss(id); TaskOps.snooze(ctx, id) }
-                ACTION_ACCEPT -> TaskOps.acceptSuggestion(ctx, id, fromNotification = true)
-                ACTION_DISMISS -> TaskOps.dismissSuggestion(ctx, id)
             }
         }
     }
@@ -73,8 +70,6 @@ class ActionReceiver : BroadcastReceiver() {
         const val EXTRA_ID = "id"
         const val ACTION_DONE = "com.appnotis.agenda.DONE"
         const val ACTION_SNOOZE = "com.appnotis.agenda.SNOOZE"
-        const val ACTION_ACCEPT = "com.appnotis.agenda.ACCEPT"
-        const val ACTION_DISMISS = "com.appnotis.agenda.DISMISS"
     }
 }
 
@@ -85,7 +80,7 @@ class BootReceiver : BroadcastReceiver() {
         async {
             val tasks: List<Task> = AppNotisApp.store.current.tasks
             ReminderScheduler.rescheduleAll(ctx, tasks)
-            LiveScheduler.ensure(ctx)
+            Nudge.schedule(ctx)
         }
     }
 }

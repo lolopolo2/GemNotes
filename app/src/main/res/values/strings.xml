@@ -1,15 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">GemNotes</string>
-    <string name="share_label">Analizar con GemNotes</string>
-    <string name="listener_label">GemNotes · detector de planes</string>
-    <string name="widget_label">Tu día</string>
-    <string name="widget_description">Lo que toca ahora, lo siguiente y tu progreso del día</string>
+    <string name="app_name">Ango</string>
+    <string name="share_label">Apuntar en Ango</string>
+    <string name="listener_label">Ango · códigos y avisos del widget</string>
     <string name="brief_widget_label">De un vistazo</string>
-    <string name="brief_widget_description">Tu día en una línea, sin fondo: lo siguiente, códigos y el resumen de la noche</string>
-    <string name="progress_widget_label">Progreso</string>
-    <string name="progress_widget_description">Cuánto llevas hecho hoy y qué viene después</string>
-    <string name="a11y_label">GemNotes · planes en pantalla</string>
-    <string name="a11y_summary">Propone recordatorios al instante cuando alguien te plantea un plan</string>
-    <string name="a11y_description">Lee, solo en tu móvil y solo en las apps de mensajería que elijas, los mensajes que llegan a la conversación abierta. Si alguien te propone un plan con fecha u hora, muestra una píldora flotante para crear el recordatorio. Nada sale del teléfono.</string>
+    <string name="brief_widget_description">Tu día en una línea, sin fondo: lo siguiente, lo pendiente, códigos y avisos</string>
+    <string name="shortcut_voice">Dictar</string>
+    <string name="shortcut_voice_long">Dictar un recordatorio</string>
+    <string name="shortcut_write">Apuntar</string>
+    <string name="shortcut_write_long">Escribir un recordatorio</string>
 </resources>

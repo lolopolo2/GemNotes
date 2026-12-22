@@ -12,7 +12,9 @@ class AppNotisApp : Application() {
         super.onCreate()
         instance = this
         Channels.create(this)
-        com.appnotis.agenda.notify.LiveScheduler.ensure(this)
+        // Restos del antiguo resumen nocturno (textos de avisos): ya no se usan, así que no se quedan.
+        listOf("night_inbox.json", "night_inbox.json.tmp", "night_digest.json").forEach { java.io.File(filesDir, it).delete() }
+        com.appnotis.agenda.notify.Nudge.schedule(this)
         com.appnotis.agenda.widget.WidgetUpdater.start(this)
         // Linterna y batería (sin permisos) y calendario (si lo activas): para los avisos del widget.
         com.appnotis.agenda.widget.Torch.start(this)

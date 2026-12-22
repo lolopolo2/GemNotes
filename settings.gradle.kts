@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AppNotis"
+rootProject.name = "Ango"
 include(":app")

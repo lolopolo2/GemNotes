@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Una línea pequeña del 2×2 que rota («en 17 min · Eroski» ↔ «Después · 20:45 Bandam»). -->
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/sq_line"
-    android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:gravity="center_vertical|start"
-    android:maxLines="1" android:ellipsize="end"
-    android:textSize="12sp"
-    android:textColor="@color/sq_sub" />
