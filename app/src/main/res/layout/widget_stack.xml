@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Las tarjetas, una encima de otra: se pasan deslizando arriba y abajo (el gesto lo lleva el launcher, no la app). -->
+<StackView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_stack" android:layout_width="match_parent" android:layout_height="match_parent" android:loopViews="true" />

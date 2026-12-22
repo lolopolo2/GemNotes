@@ -9,7 +9,6 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.os.PersistableBundle
 import android.util.SizeF
@@ -33,7 +32,7 @@ import java.util.Locale
 
 /**
  * El widget «De un vistazo», en tres diseños ([WidgetStyle]). En una fila: una tarjeta con lo más próximo
- * en grande (el resto pasan solas) y un botón para apuntar. Estirado, una lista.
+ * en grande (el resto, deslizando arriba y abajo) y un botón para apuntar. Estirado, una lista.
  * Son vistas normales del sistema: no hay nada en marcha mientras no cambia.
  */
 class BriefWidgetReceiver : AppWidgetProvider() {
@@ -46,7 +45,7 @@ class BriefWidgetReceiver : AppWidgetProvider() {
     }
 }
 
-/** Los toques del widget que no abren nada: marcar hecho, deshacer, pasar de tarjeta, copiar, linterna. */
+/** Los toques del widget que no abren nada: marcar hecho, deshacer, copiar, linterna. */
 class WidgetActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val ctx = context.applicationContext
@@ -60,7 +59,6 @@ class WidgetActionReceiver : BroadcastReceiver() {
                         Signals.offerUndo(ctx, t.id, t.title)
                     }
                     UNDO -> { Signals.clearUndo(); TaskOps.setDone(ctx, arg, false) }
-                    GO -> BriefNav.go(arg.toIntOrNull() ?: 0)
                     COPY -> Signals.code()?.let { c ->
                         // Marcado como sensible: Android no lo enseña en la vista previa del portapapeles.
                         val clip = ClipData.newPlainText("Código", c.code.replace(" ", "")).apply {
@@ -79,49 +77,26 @@ class WidgetActionReceiver : BroadcastReceiver() {
     companion object {
         const val DONE = "com.appnotis.agenda.w.DONE"
         const val UNDO = "com.appnotis.agenda.w.UNDO"
-        const val GO = "com.appnotis.agenda.w.GO"
         const val COPY = "com.appnotis.agenda.w.COPY"
         const val TORCH = "com.appnotis.agenda.w.TORCH"
-    }
-}
-
-/**
- * Qué tarjeta se ve. El launcher las pasa solo y la app no se entera, así que se calcula por el tiempo
- * desde el último dibujo: un refresco no te devuelve a la primera.
- */
-object BriefNav {
-    const val FLIP_MS = 40_000L
-    @Volatile private var start = 0
-    @Volatile private var at = 0L
-    @Volatile private var key = 0
-    @Volatile private var forced = -1
-
-    fun go(i: Int) { forced = i }
-
-    /** Al dibujar: sigue donde iba, o vuelve a la primera si han cambiado las tarjetas. */
-    fun place(count: Int, signature: Int, now: Long = System.currentTimeMillis()): Int {
-        val i = when {
-            forced in 0 until count -> forced
-            signature != key || count == 0 -> 0
-            else -> ((start + (now - at) / FLIP_MS) % count).toInt()
-        }
-        forced = -1; start = i; at = now; key = signature
-        return i
+        val ALL = setOf(DONE, UNDO, COPY, TORCH)
     }
 }
 
 /** Los diseños del widget, a elegir en Ajustes. Todos usan los colores del fondo de pantalla. */
 enum class WidgetStyle(
     val key: String, val label: String,
-    val layout: Int, val page: Int, val listBg: Int, val text: Int, val sub: Int, val button: Int, val onButton: Int,
+    val layout: Int, val page: Int, val back: Int, val listBg: Int, val text: Int, val sub: Int, val button: Int, val onButton: Int,
     /** Lo que ocupa la cabecera cuando está estirado (dp). */
     val head: Int,
     /** Lo que ocupa todo lo que no es texto en una fila (dp). */
     val taken: Int,
+    /** Lo que hay a los lados del hueco de las tarjetas, botón incluido (dp). */
+    val sides: Int,
 ) {
-    PILL("pildora", "Píldora", R.layout.widget_pill, R.layout.widget_page_pill, R.drawable.w_pill_list, R.color.w_pill_text, R.color.w_pill_sub, R.drawable.w_pill_btn_bg, R.color.w_pill_on, 66, 185),
-    AN("an", "An te lo cuenta", R.layout.widget_an, R.layout.widget_page, R.drawable.w_bubble_bg, R.color.w_bubble_text, R.color.w_bubble_sub, R.drawable.w_bubble_btn_bg, R.color.w_bubble_on, 78, 222),
-    LEAF("hoja", "Hoja de calendario", R.layout.widget_leaf, R.layout.widget_page, R.drawable.w_side_bg, R.color.w_side_text, R.color.w_side_sub, R.drawable.w_side_btn_bg, R.color.w_side_on, 98, 209);
+    PILL("pildora", "Píldora", R.layout.widget_pill, R.layout.widget_page_pill, R.color.w_pill, R.drawable.w_pill_list, R.color.w_pill_text, R.color.w_pill_sub, R.drawable.w_pill_btn_bg, R.color.w_pill_on, 66, 185, 94),
+    AN("an", "An te lo cuenta", R.layout.widget_an, R.layout.widget_page, R.color.w_bubble, R.drawable.w_bubble_bg, R.color.w_bubble_text, R.color.w_bubble_sub, R.drawable.w_bubble_btn_bg, R.color.w_bubble_on, 78, 222, 163),
+    LEAF("hoja", "Hoja de calendario", R.layout.widget_leaf, R.layout.widget_page, R.color.w_side, R.drawable.w_side_bg, R.color.w_side_text, R.color.w_side_sub, R.drawable.w_side_btn_bg, R.color.w_side_on, 98, 209, 142);
 
     companion object {
         fun of(key: String) = entries.firstOrNull { it.key == key } ?: PILL
@@ -140,6 +115,7 @@ fun anFace(c: WidgetContent, hour: Int): Int = when {
 /** Dibuja [WidgetContent] con vistas del sistema, en el diseño elegido. */
 class WidgetRenderer(private val ctx: Context, private val c: WidgetContent, private val forecast: Forecast?, private val style: WidgetStyle, width: Int) {
     /** El ancho que queda para el texto (dp). */
+    private val slot = (width - style.sides).coerceAtLeast(80)
     private val room = (width - style.taken).coerceAtLeast(80)
     private val pkg = ctx.packageName
     private val es = Locale.forLanguageTag("es")
@@ -151,16 +127,15 @@ class WidgetRenderer(private val ctx: Context, private val c: WidgetContent, pri
 
     /** Todos los tamaños de una vez: el launcher elige el que cabe, también mientras lo estiras. */
     fun build(): RemoteViews {
-        val shown = BriefNav.place(c.cards.size, c.cards.map { it.title to it.task }.hashCode())
         return RemoteViews(
             // Cada altura con su tamaño justo: si no, el launcher recorta los bordes redondeados.
-            listOf(40, 56, 68, 76, 84, 92).associate { h -> SizeF(110f, h.toFloat()) to bar(shown, h) } +
+            listOf(40, 56, 68, 76, 84, 92).associate { h -> SizeF(110f, h.toFloat()) to bar(h) } +
                 listOf(164, 212, 260, 308, 356, 404).associate { h -> SizeF(180f, h.toFloat()) to list(((h - style.head) / 48).coerceIn(1, 8)) },
         )
     }
 
     /** Una fila de [height] dp de alto. */
-    private fun bar(shown: Int, height: Int) = RemoteViews(pkg, style.layout).apply {
+    private fun bar(height: Int) = RemoteViews(pkg, style.layout).apply {
         val h = minOf(height - 3, if (style == WidgetStyle.PILL) 92 else 84).toFloat()
         setViewLayoutHeight(R.id.w_bar, h, TypedValue.COMPLEX_UNIT_DIP)
         val b = minOf(if (style == WidgetStyle.PILL) 58f else 50f, h - 20f)
@@ -174,15 +149,23 @@ class WidgetRenderer(private val ctx: Context, private val c: WidgetContent, pri
         if (style == WidgetStyle.LEAF) { removeAllViews(R.id.w_badge); addView(R.id.w_badge, leaf(h)) }
         removeAllViews(R.id.w_slot)
         if (c.cards.size > 1 && !c.solo) {
-            val f = RemoteViews(pkg, R.layout.widget_flipper)
-            f.removeAllViews(R.id.w_flipper)
-            // La que toca va la primera (en vez de saltar a ella): así un refresco no hace parpadear el texto.
-            for (k in c.cards.indices) {
-                val i = (shown + k) % c.cards.size
-                f.addView(R.id.w_flipper, page(c.cards[i], height, next = (i + 1) % c.cards.size))
-            }
-            addView(R.id.w_slot, f)
-        } else addView(R.id.w_slot, page(c.cards.first(), height, next = null))
+            val items = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(1)
+            // StackView va al revés que una lista: deslizar hacia arriba trae la anterior. Con el orden invertido
+            // tras la primera, hacia arriba sale la siguiente.
+            for (i in listOf(0) + (c.cards.lastIndex downTo 1)) items.addItem(i.toLong(), stacked(page(c.cards[i], height, i)))
+            // Mismas tarjetas, mismo id: un refresco reutiliza la pila y no te mueve de donde estabas. Si cambian,
+            // pila nueva, que empieza por la primera (lo más próximo).
+            addStableView(R.id.w_slot, RemoteViews(pkg, R.layout.widget_stack), c.cards.map { it.title to it.task }.hashCode() and Int.MAX_VALUE)
+            // StackView hace la tarjeta de delante un 10 % (y 8 dp) más pequeña y deja asomar las de detrás arriba y
+            // a la derecha. Agrandándola justo eso, la de delante llena el hueco y lo demás queda fuera, recortado.
+            val tall = (h + 8) / 0.9f
+            setViewLayoutHeight(R.id.w_stack, tall, TypedValue.COMPLEX_UNIT_DIP)
+            setViewLayoutMargin(R.id.w_stack, RemoteViews.MARGIN_TOP, -(tall * 0.1f + 4), TypedValue.COMPLEX_UNIT_DIP)
+            setViewLayoutMargin(R.id.w_stack, RemoteViews.MARGIN_START, -4f, TypedValue.COMPLEX_UNIT_DIP)
+            setViewLayoutMargin(R.id.w_stack, RemoteViews.MARGIN_END, -((slot + 14) / 0.9f - slot - 4), TypedValue.COMPLEX_UNIT_DIP)
+            setPendingIntentTemplate(R.id.w_stack, taps())
+            setRemoteAdapter(R.id.w_stack, items.build())
+        } else addView(R.id.w_slot, page(c.cards.first(), height, null))
     }
 
     /** La hojita de calendario: día, número y temperatura. */
@@ -196,8 +179,9 @@ class WidgetRenderer(private val ctx: Context, private val c: WidgetContent, pri
         setOnClickPendingIntent(R.id.w_leaf, tap(Tap.Today))
     }
 
-    private fun page(card: Card, height: Int, next: Int?) = RemoteViews(pkg, style.page).apply {
-        fill(this, card)
+    /** Una tarjeta. [at] es su sitio en la pila, o null si es la única. */
+    private fun page(card: Card, height: Int, at: Int?) = RemoteViews(pkg, style.page).apply {
+        fill(this, card, stacked = at != null)
         setTextViewText(R.id.p_title, card.title)
         // En grande: la letra se ajusta al ancho que hay; si es largo, en dos líneas antes que cortarlo.
         val one = room / (card.title.length.coerceAtLeast(1) * 0.48f)
@@ -216,8 +200,26 @@ class WidgetRenderer(private val ctx: Context, private val c: WidgetContent, pri
             setColor(R.id.p_date, "setTextColor", style.sub)
             setViewVisibility(R.id.p_date, View.VISIBLE)
         }
-        setColorStateList(R.id.p_next, "setImageTintList", style.text)
-        if (next == null) setViewVisibility(R.id.p_next, View.GONE) else setOnClickPendingIntent(R.id.p_next, act(WidgetActionReceiver.GO, "$next"))
+        if (at != null) dots(this, at)
+    }
+
+
+    /** Una tarjeta dentro de la pila: el fondo, del color de la barra, tapa las de detrás. */
+    private fun stacked(page: RemoteViews) = RemoteViews(pkg, R.layout.widget_stack_item).apply {
+        setColor(R.id.s_back, "setBackgroundColor", style.back)
+        removeAllViews(R.id.s_page); addView(R.id.s_page, page)
+    }
+
+    /** Los puntitos: en cuál estás y cuántas hay. */
+    private fun dots(v: RemoteViews, at: Int) {
+        v.setViewVisibility(R.id.p_dots, View.VISIBLE)
+        v.removeAllViews(R.id.p_dots)
+        // Cinco como mucho, alrededor de la que se ve.
+        val from = (at - 2).coerceIn(0, (c.cards.size - 5).coerceAtLeast(0))
+        for (i in from until minOf(from + 5, c.cards.size)) v.addView(R.id.p_dots, RemoteViews(pkg, if (i == at) R.layout.widget_dot_on else R.layout.widget_dot_off).apply {
+            setColorStateList(R.id.w_dot, "setImageTintList", style.text)
+        })
+        v.setContentDescription(R.id.p_dots, "${at + 1} de ${c.cards.size}")
     }
 
     private fun list(rows: Int) = RemoteViews(pkg, R.layout.widget_list).apply {
@@ -244,7 +246,7 @@ class WidgetRenderer(private val ctx: Context, private val c: WidgetContent, pri
         }
     }
 
-    private fun fill(v: RemoteViews, card: Card) {
+    private fun fill(v: RemoteViews, card: Card, stacked: Boolean = false) {
         v.setImageViewResource(R.id.p_icon, card.icon)
         v.setColorStateList(R.id.p_icon, "setImageTintList", style.text)
         v.setTextViewText(R.id.p_title, listOfNotNull(card.time, card.title).joinToString("   "))
@@ -252,10 +254,12 @@ class WidgetRenderer(private val ctx: Context, private val c: WidgetContent, pri
         v.setTextViewText(R.id.p_sub, card.sub.orEmpty())
         v.setColor(R.id.p_sub, "setTextColor", style.sub)
         v.setViewVisibility(R.id.p_sub, if (card.sub.isNullOrEmpty()) View.GONE else View.VISIBLE)
-        val tap = tap(card.tap)
-        v.setOnClickPendingIntent(R.id.p_body, tap)
+        val body = WidgetTaps.of(card.tap)
         // En una tarea, el círculo la marca como hecha (cada tarjeta lleva la suya: nunca se marca otra).
-        v.setOnClickPendingIntent(R.id.p_icon, card.task?.let { act(WidgetActionReceiver.DONE, it) } ?: tap)
+        val icon = card.task?.let { WidgetActionReceiver.DONE to it } ?: body
+        for ((id, to) in listOf(R.id.p_body to body, R.id.p_icon to icon)) {
+            if (stacked) v.setOnClickFillInIntent(id, WidgetTaps.fillIn(to.first, to.second)) else v.setOnClickPendingIntent(id, go(to))
+        }
         v.setContentDescription(R.id.p_icon, if (card.task != null) "Marcar como hecha: ${card.title}" else null)
     }
 
@@ -271,26 +275,21 @@ class WidgetRenderer(private val ctx: Context, private val c: WidgetContent, pri
     }
 
     private fun act(action: String, arg: String) = PendingIntent.getBroadcast(
-        ctx, 0, Intent(ctx, WidgetActionReceiver::class.java).setAction(action).setData(Uri.Builder().scheme("ango").authority("w").appendPath(arg).build()),
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        ctx, 0, WidgetTaps.action(ctx, action, arg), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
     private fun open(i: Intent) = PendingIntent.getActivity(
         ctx, 0, i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    private fun home() = open(Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_TODAY))
+    private fun go(to: Pair<String, String>) = if (to.first in WidgetActionReceiver.ALL) act(to.first, to.second) else open(WidgetTaps.screen(ctx, to.first, to.second))
 
-    private fun tap(t: Tap): PendingIntent = when (t) {
-        Tap.Today -> home()
-        is Tap.Event -> open(CalendarRepo.openIntent(t.id))
-        is Tap.App -> t.pkg?.let { ctx.packageManager.getLaunchIntentForPackage(it) }?.let(::open) ?: home()
-        Tap.Phone -> open(Intent(Intent.ACTION_DIAL))
-        Tap.Saver -> open(Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS))
-        Tap.Torch -> act(WidgetActionReceiver.TORCH, "")
-        Tap.Copy -> act(WidgetActionReceiver.COPY, "")
-        is Tap.Undo -> act(WidgetActionReceiver.UNDO, t.id)
-    }
+    private fun tap(t: Tap): PendingIntent = go(WidgetTaps.of(t))
+
+    /** El destino común de la pila; cada tarjeta le añade lo suyo, y por eso tiene que ser modificable. */
+    private fun taps() = PendingIntent.getActivity(
+        ctx, 1, Intent(ctx, WidgetTapActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+    )
 }
 
 /** Junta lo que sabe Ango ahora mismo para el widget. */

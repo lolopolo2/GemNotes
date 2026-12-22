@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Entrada de cada tarjeta del 4×1: aparece con un fundido lento cuando la anterior ya se ha ido. -->
-<alpha xmlns:android="http://schemas.android.com/apk/res/android"
-    android:interpolator="@android:interpolator/decelerate_cubic"
-    android:fromAlpha="0" android:toAlpha="1"
-    android:startOffset="800" android:duration="1400" />

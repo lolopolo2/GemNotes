@@ -63,6 +63,15 @@
             </intent-filter>
         </service>
 
+        <!-- Los toques en las tarjetas deslizables del widget: no se ve, solo reenvía -->
+        <activity
+            android:name=".widget.WidgetTapActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <!-- Tarea en formato alarma (pantalla completa, también con el móvil bloqueado) -->
         <activity
             android:name=".AlarmActivity"

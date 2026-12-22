@@ -44,7 +44,7 @@ Lista oficial de Google de dispositivos con la Prompt API de Gemini Nano ([fuent
 | **An, la mascota** | Una estrella que se expresa solo con los ojos y su forma: mira lo que escribes, piensa, celebra, juega con la pantalla de día y duerme de noche. |
 | **Google Calendar** | Ve tus eventos y, si quieres, apunta también ahí tus tareas. Si cambias o borras la tarea, el evento cambia con ella. |
 | **Avisos** | Recordatorios o alarmas a pantalla completa. Insisten si los quitas sin hacerlos, y te recuerdan lo pendiente si llevas horas sin mirar la app. |
-| **Widget «De un vistazo»** | Lo siguiente, lo pendiente, el tiempo y la lluvia, códigos de verificación (con botón de copiar), banco, llamadas perdidas, paquetes, cumpleaños y festivos. Lo más próximo sale en grande, con un botón para apuntar; al estirarlo se convierte en lista. Tres diseños a elegir (Píldora, An te lo cuenta y Hoja de calendario), con los colores del fondo de pantalla. |
+| **Widget «De un vistazo»** | Lo siguiente, lo pendiente, el tiempo y la lluvia, códigos de verificación (con botón de copiar), banco, llamadas perdidas, paquetes, cumpleaños y festivos. Lo más próximo sale en grande y el resto se pasa deslizando arriba y abajo, con un botón para apuntar; al estirarlo se convierte en lista. Tres diseños a elegir (Píldora, An te lo cuenta y Hoja de calendario), con los colores del fondo de pantalla. |
 
 ## Privacidad
 

@@ -8,5 +8,6 @@
         <TextView android:id="@+id/p_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="google-sans" android:textSize="22sp" />
         <TextView android:id="@+id/p_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="google-sans-text" android:textSize="13sp" />
     </LinearLayout>
-    <ImageView android:id="@+id/p_next" android:layout_width="24dp" android:layout_height="48dp" android:paddingStart="4dp" android:paddingEnd="4dp" android:src="@drawable/ic_w_next" android:alpha="0.6" android:contentDescription="Siguiente" />
+    <!-- En cuál estás y cuántas hay. -->
+    <LinearLayout android:id="@+id/p_dots" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:layout_marginEnd="8dp" android:orientation="vertical" android:visibility="gone" />
 </LinearLayout>
