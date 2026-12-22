@@ -22,4 +22,8 @@
     <color name="w_side_sub">@android:color/system_accent2_200</color>
     <color name="w_side_btn">@android:color/system_accent1_100</color>
     <color name="w_side_on">@android:color/system_accent1_900</color>
+    <!-- El cristal de las tarjetas: brillo arriba, casi nada abajo y un borde de luz. -->
+    <color name="w_glass_top">#30FFFFFF</color>
+    <color name="w_glass_low">#12FFFFFF</color>
+    <color name="w_glass_edge">#40FFFFFF</color>
 </resources>

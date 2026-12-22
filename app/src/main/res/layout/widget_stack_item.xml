@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Una tarjeta de la pila. StackView la encoge a su contenido: el primer hueco, enorme, la obliga a ocupar todo el sitio,
-     y con dos vistas a tamaño completo Android vuelve a medirlas para llenarlo. -->
+<!-- Una tarjeta de cristal y, a su lado, los puntitos. StackView la encoge a su contenido: el primer hueco, enorme, la obliga
+     a ocupar todo el sitio, y con dos vistas a tamaño completo Android vuelve a medirlas para llenarlo. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent">
     <FrameLayout android:layout_width="2000dp" android:layout_height="600dp" />
     <FrameLayout android:id="@+id/s_back" android:layout_width="match_parent" android:layout_height="match_parent" />
-    <FrameLayout android:id="@+id/s_page" android:layout_width="match_parent" android:layout_height="match_parent" />
+    <FrameLayout android:id="@+id/s_page" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_marginTop="5dp" android:layout_marginBottom="5dp" android:layout_marginEnd="18dp" />
+    <LinearLayout android:id="@+id/s_dots" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_vertical|end" android:layout_marginEnd="8dp" android:orientation="vertical" />
 </FrameLayout>

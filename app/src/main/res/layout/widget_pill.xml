@@ -2,7 +2,7 @@
 <!-- Diseño «Píldora»: una barra redondeada con el icono, lo más próximo en grande y el botón de apuntar. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent">
     <FrameLayout android:id="@+id/w_bar" android:clipToOutline="true" android:layout_width="match_parent" android:layout_height="92dp" android:layout_gravity="center_vertical"
-        android:paddingStart="16dp" android:paddingEnd="16dp" android:background="@drawable/w_pill_bg">
+        android:paddingStart="6dp" android:paddingEnd="16dp" android:background="@drawable/w_pill_bg">
         <FrameLayout android:id="@+id/w_slot" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_marginEnd="62dp" />
         <ImageView android:id="@+id/w_button" android:layout_width="58dp" android:layout_height="58dp" android:layout_gravity="center_vertical|end" android:padding="16dp" android:background="@drawable/w_pill_btn_bg" android:tint="@color/w_pill_on" />
     </FrameLayout>

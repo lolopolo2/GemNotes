@@ -86,7 +86,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
 /** Los diseños del widget, a elegir en Ajustes. Todos usan los colores del fondo de pantalla. */
 enum class WidgetStyle(
     val key: String, val label: String,
-    val layout: Int, val page: Int, val back: Int, val listBg: Int, val text: Int, val sub: Int, val button: Int, val onButton: Int,
+    val layout: Int, val page: Int, val back: Int, val glass: Int, val listBg: Int, val text: Int, val sub: Int, val button: Int, val onButton: Int,
     /** Lo que ocupa la cabecera cuando está estirado (dp). */
     val head: Int,
     /** Lo que ocupa todo lo que no es texto en una fila (dp). */
@@ -94,9 +94,9 @@ enum class WidgetStyle(
     /** Lo que hay a los lados del hueco de las tarjetas, botón incluido (dp). */
     val sides: Int,
 ) {
-    PILL("pildora", "Píldora", R.layout.widget_pill, R.layout.widget_page_pill, R.color.w_pill, R.drawable.w_pill_list, R.color.w_pill_text, R.color.w_pill_sub, R.drawable.w_pill_btn_bg, R.color.w_pill_on, 66, 185, 94),
-    AN("an", "An te lo cuenta", R.layout.widget_an, R.layout.widget_page, R.color.w_bubble, R.drawable.w_bubble_bg, R.color.w_bubble_text, R.color.w_bubble_sub, R.drawable.w_bubble_btn_bg, R.color.w_bubble_on, 78, 222, 163),
-    LEAF("hoja", "Hoja de calendario", R.layout.widget_leaf, R.layout.widget_page, R.color.w_side, R.drawable.w_side_bg, R.color.w_side_text, R.color.w_side_sub, R.drawable.w_side_btn_bg, R.color.w_side_on, 98, 209, 142);
+    PILL("pildora", "Píldora", R.layout.widget_pill, R.layout.widget_page_pill, R.color.w_pill, R.drawable.w_glass_pill, R.drawable.w_pill_list, R.color.w_pill_text, R.color.w_pill_sub, R.drawable.w_pill_btn_bg, R.color.w_pill_on, 66, 187, 84),
+    AN("an", "An te lo cuenta", R.layout.widget_an, R.layout.widget_page, R.color.w_bubble, R.drawable.w_glass_bubble, R.drawable.w_bubble_bg, R.color.w_bubble_text, R.color.w_bubble_sub, R.drawable.w_bubble_btn_bg, R.color.w_bubble_on, 78, 226, 163),
+    LEAF("hoja", "Hoja de calendario", R.layout.widget_leaf, R.layout.widget_page, R.color.w_side, R.drawable.w_glass_side, R.drawable.w_side_bg, R.color.w_side_text, R.color.w_side_sub, R.drawable.w_side_btn_bg, R.color.w_side_on, 98, 206, 142);
 
     companion object {
         fun of(key: String) = entries.firstOrNull { it.key == key } ?: PILL
@@ -152,7 +152,7 @@ class WidgetRenderer(private val ctx: Context, private val c: WidgetContent, pri
             val items = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(1)
             // StackView va al revés que una lista: deslizar hacia arriba trae la anterior. Con el orden invertido
             // tras la primera, hacia arriba sale la siguiente.
-            for (i in listOf(0) + (c.cards.lastIndex downTo 1)) items.addItem(i.toLong(), stacked(page(c.cards[i], height, i)))
+            for (i in listOf(0) + (c.cards.lastIndex downTo 1)) items.addItem(i.toLong(), glass(page(c.cards[i], height, true), i))
             // Mismas tarjetas, mismo id: un refresco reutiliza la pila y no te mueve de donde estabas. Si cambian,
             // pila nueva, que empieza por la primera (lo más próximo).
             addStableView(R.id.w_slot, RemoteViews(pkg, R.layout.widget_stack), c.cards.map { it.title to it.task }.hashCode() and Int.MAX_VALUE)
@@ -165,7 +165,7 @@ class WidgetRenderer(private val ctx: Context, private val c: WidgetContent, pri
             setViewLayoutMargin(R.id.w_stack, RemoteViews.MARGIN_END, -((slot + 14) / 0.9f - slot - 4), TypedValue.COMPLEX_UNIT_DIP)
             setPendingIntentTemplate(R.id.w_stack, taps())
             setRemoteAdapter(R.id.w_stack, items.build())
-        } else addView(R.id.w_slot, page(c.cards.first(), height, null))
+        } else addView(R.id.w_slot, glass(page(c.cards.first(), height, false), null))
     }
 
     /** La hojita de calendario: día, número y temperatura. */
@@ -179,9 +179,9 @@ class WidgetRenderer(private val ctx: Context, private val c: WidgetContent, pri
         setOnClickPendingIntent(R.id.w_leaf, tap(Tap.Today))
     }
 
-    /** Una tarjeta. [at] es su sitio en la pila, o null si es la única. */
-    private fun page(card: Card, height: Int, at: Int?) = RemoteViews(pkg, style.page).apply {
-        fill(this, card, stacked = at != null)
+    /** Lo que dice una tarjeta. [stacked]: va en la pila, donde los toques se declaran de otra forma. */
+    private fun page(card: Card, height: Int, stacked: Boolean) = RemoteViews(pkg, style.page).apply {
+        fill(this, card, stacked)
         setTextViewText(R.id.p_title, card.title)
         // En grande: la letra se ajusta al ancho que hay; si es largo, en dos líneas antes que cortarlo.
         val one = room / (card.title.length.coerceAtLeast(1) * 0.48f)
@@ -192,7 +192,7 @@ class WidgetRenderer(private val ctx: Context, private val c: WidgetContent, pri
         val state = listOfNotNull(card.time.takeUnless { card.sub.orEmpty().startsWith("Ahora") }, card.sub).joinToString(" · ")
         val all = if (card.more > 0) "$state y ${card.more} más" else state
         setTextViewText(R.id.p_sub, if (all.length * 6 <= room) all else state)
-        if (style == WidgetStyle.PILL) minOf(58f, height - 20f).let { setViewLayoutWidth(R.id.p_icon, it, TypedValue.COMPLEX_UNIT_DIP); setViewLayoutHeight(R.id.p_icon, it, TypedValue.COMPLEX_UNIT_DIP) }
+        if (style == WidgetStyle.PILL) minOf(54f, height - 27f).let { setViewLayoutWidth(R.id.p_icon, it, TypedValue.COMPLEX_UNIT_DIP); setViewLayoutHeight(R.id.p_icon, it, TypedValue.COMPLEX_UNIT_DIP) }
         if (height < 64) setViewVisibility(R.id.p_sub, View.GONE)
         else if (style != WidgetStyle.LEAF && height >= 74 && !two) {
             // La hoja ya enseña el día; en los otros dos va encima, en pequeño.
@@ -200,26 +200,26 @@ class WidgetRenderer(private val ctx: Context, private val c: WidgetContent, pri
             setColor(R.id.p_date, "setTextColor", style.sub)
             setViewVisibility(R.id.p_date, View.VISIBLE)
         }
-        if (at != null) dots(this, at)
     }
 
 
-    /** Una tarjeta dentro de la pila: el fondo, del color de la barra, tapa las de detrás. */
-    private fun stacked(page: RemoteViews) = RemoteViews(pkg, R.layout.widget_stack_item).apply {
+    /** La tarjeta de cristal. El fondo, del color de la barra, tapa las de detrás; [at] es su sitio, o null si es la única. */
+    private fun glass(page: RemoteViews, at: Int?) = RemoteViews(pkg, R.layout.widget_stack_item).apply {
         setColor(R.id.s_back, "setBackgroundColor", style.back)
+        setInt(R.id.s_page, "setBackgroundResource", style.glass)
         removeAllViews(R.id.s_page); addView(R.id.s_page, page)
+        if (at == null) setViewLayoutMargin(R.id.s_page, RemoteViews.MARGIN_END, 9f, TypedValue.COMPLEX_UNIT_DIP) else dots(this, at)
     }
 
     /** Los puntitos: en cuál estás y cuántas hay. */
     private fun dots(v: RemoteViews, at: Int) {
-        v.setViewVisibility(R.id.p_dots, View.VISIBLE)
-        v.removeAllViews(R.id.p_dots)
+        v.removeAllViews(R.id.s_dots)
         // Cinco como mucho, alrededor de la que se ve.
         val from = (at - 2).coerceIn(0, (c.cards.size - 5).coerceAtLeast(0))
-        for (i in from until minOf(from + 5, c.cards.size)) v.addView(R.id.p_dots, RemoteViews(pkg, if (i == at) R.layout.widget_dot_on else R.layout.widget_dot_off).apply {
+        for (i in from until minOf(from + 5, c.cards.size)) v.addView(R.id.s_dots, RemoteViews(pkg, if (i == at) R.layout.widget_dot_on else R.layout.widget_dot_off).apply {
             setColorStateList(R.id.w_dot, "setImageTintList", style.text)
         })
-        v.setContentDescription(R.id.p_dots, "${at + 1} de ${c.cards.size}")
+        v.setContentDescription(R.id.s_dots, "${at + 1} de ${c.cards.size}")
     }
 
     private fun list(rows: Int) = RemoteViews(pkg, R.layout.widget_list).apply {
