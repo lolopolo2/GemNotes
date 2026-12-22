@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,6 +62,8 @@ import com.appnotis.agenda.ui.theme.Nx
 import androidx.compose.material.icons.outlined.Event
 import com.appnotis.agenda.calendar.CalendarRepo
 import com.appnotis.agenda.calendar.CalendarWriter
+import com.appnotis.agenda.weather.WeatherRepo
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
@@ -82,7 +85,8 @@ fun SettingsScreen(
     // Solo un grupo abierto a la vez: la pantalla se lee de un vistazo y se abre lo que buscas.
     var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val toggle: (String) -> Unit = { k -> open = if (open == k) null else k }
-    LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // Con el teclado abierto la lista se encoge, para que no tape el campo en el que escribes.
+    LazyColumn(Modifier.imePadding(), contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Ajustes", style = MaterialTheme.typography.displaySmall, color = Nx.Text, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
         }
@@ -194,11 +198,20 @@ fun SettingsScreen(
         }
         // ---- Widget ----
         item(key = "widget") {
-            val extras = listOfNotNull("códigos".takeIf { s.codesInWidget }, "banco y llamadas".takeIf { s.alertsInWidget })
+            val extras = listOfNotNull("tiempo".takeIf { s.weather }, "códigos".takeIf { s.codesInWidget }, "banco".takeIf { s.alertsInWidget }, "paquetes".takeIf { s.parcels })
             Group(
                 "widget", open, toggle, Icons.Outlined.Widgets, Nx.Violet, "Widget",
                 if (extras.isEmpty()) "Solo tu día" else "Tu día, " + extras.joinToString(", "),
             ) {
+                item { WeatherSettings(s, onSettings) }
+                item {
+                    ToggleRow("Paquetes", s.parcels) { v -> onSettings { it.copy(parcels = v) } }
+                    Text("«Llega hoy» o «Listo para recoger», leído de los avisos de Amazon, Correos, SEUR y otras tiendas y empresas de reparto.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                }
+                item {
+                    ToggleRow("Cumpleaños y festivos", s.celebrations) { v -> onSettings { it.copy(celebrations = v) } }
+                    Text("El mismo día y la víspera, sacados de tu calendario.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+                }
                 item {
                     ToggleRow("Códigos de verificación", s.codesInWidget) { v -> onSettings { it.copy(codesInWidget = v) } }
                     Text("Los que llegan al correo o del banco. Se quedan solo en memoria, caducan en unos minutos y no se guardan.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
@@ -213,7 +226,7 @@ fun SettingsScreen(
                     Text("Movimientos del banco, llamadas perdidas, la linterna encendida y la batería casi agotada.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
                 }
                 item {
-                    Text("Ango solo mira los avisos del correo, del banco y del teléfono. Los de WhatsApp y las demás apps de mensajes, no.", color = Nx.TextFaint, style = MaterialTheme.typography.bodySmall)
+                    Text("Ango solo mira los avisos del correo, del banco, del teléfono y de los paquetes. Los de WhatsApp y las demás apps de mensajes, no.", color = Nx.TextFaint, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -242,7 +255,7 @@ fun SettingsScreen(
                 item(0.dp) { PermRow("Mostrar notificaciones", "Tus recordatorios", perms.post) { onPermission(Permissions.Kind.POST) } }
                 item(0.dp) { PermRow("Alarmas exactas", "Para que el aviso suene a la hora justa", perms.exact) { onPermission(Permissions.Kind.EXACT) } }
                 item(0.dp) { PermRow("Pantalla completa", "Para las tareas en formato alarma", perms.fullScreen) { onPermission(Permissions.Kind.FULLSCREEN) } }
-                item(0.dp) { PermRow("Leer notificaciones", "Códigos, banco y llamadas perdidas, solo para el widget", perms.listener) { onPermission(Permissions.Kind.LISTENER) } }
+                item(0.dp) { PermRow("Leer notificaciones", "Códigos, banco, llamadas y paquetes, solo para el widget", perms.listener) { onPermission(Permissions.Kind.LISTENER) } }
                 item(0.dp) { PermRow("Calendario", "Ver tus eventos y apuntar en él lo que elijas", perms.calendar) { onPermission(Permissions.Kind.CALENDAR) } }
                 item(0.dp) { PermRow("Micrófono", "Para dictar en Planes. Se pide la primera vez que lo usas", perms.mic) { onPermission(Permissions.Kind.MIC) } }
             }
@@ -406,3 +419,68 @@ private fun PaletteRow(selected: String, onSelect: (String) -> Unit) {
     }
 }
 
+
+/** El tiempo: se activa eligiendo la zona (buscando la ciudad o con la ubicación aproximada). Dice qué se envía. */
+@Composable
+private fun WeatherSettings(s: Settings, onSettings: ((Settings) -> Settings) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    var choosing by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var found by remember { mutableStateOf<List<WeatherRepo.Place>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+
+    fun use(p: WeatherRepo.Place) {
+        choosing = false; found = null; query = ""; problem = null
+        onSettings { it.copy(weather = true, weatherPlace = p.name, weatherLat = p.lat, weatherLon = p.lon) }
+    }
+    fun search() {
+        if (query.isBlank() || busy) return
+        keyboard?.hide()
+        busy = true; problem = null
+        scope.launch {
+            found = WeatherRepo.search(query)
+            if (found.isNullOrEmpty()) problem = "No la encuentro. Revisa el nombre o la conexión."
+            busy = false
+        }
+    }
+    fun locate() {
+        busy = true; problem = null
+        scope.launch { WeatherRepo.locate(ctx)?.let(::use) ?: run { problem = "No he podido saber tu zona. Escribe tu ciudad." }; busy = false }
+    }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) locate() else problem = "Sin ese permiso, escribe tu ciudad."
+    }
+
+    ToggleRow("El tiempo y avisos de lluvia", s.weather) { v ->
+        if (!v) { onSettings { it.copy(weather = false) }; choosing = false }
+        else if (s.weatherLat != null) onSettings { it.copy(weather = true) } else choosing = true
+    }
+    Text(
+        "Es lo único de Ango que usa internet. Cada hora pregunta a Open-Meteo por tu zona, redondeada a unos 10 km (y, si buscas tu ciudad, envía su nombre). Nada de tus tareas.",
+        color = Nx.TextDim, style = MaterialTheme.typography.bodySmall,
+    )
+    if (s.weather && !choosing) Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(s.weatherPlace ?: "Tu zona", color = Nx.Text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        TextButton(onClick = { choosing = true }) { Text("Cambiar") }
+    }
+    if (choosing) {
+        Spacer(Modifier.height(10.dp))
+        androidx.compose.material3.OutlinedTextField(
+            query, { query = it; problem = null }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
+            label = { Text("Tu ciudad") }, colors = glassFieldColors(),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { search() }),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+            GradientButton(if (busy) "Buscando…" else "Buscar", enabled = !busy && query.isNotBlank(), onClick = ::search)
+            OutlinedButton(enabled = !busy, onClick = { if (WeatherRepo.canLocate(ctx)) locate() else ask.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION) }) { Text("Usar mi zona") }
+        }
+        found?.forEach { p ->
+            Text(p.name, color = Nx.Text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { use(p) }.padding(horizontal = 8.dp, vertical = 13.dp))
+        }
+        problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
+    }
+}

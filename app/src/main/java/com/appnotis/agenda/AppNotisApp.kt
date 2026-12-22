@@ -24,6 +24,7 @@ class AppNotisApp : Application() {
             }, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
         }
         com.appnotis.agenda.calendar.CalendarRepo.start(this)
+        com.appnotis.agenda.weather.WeatherRepo.start(this)
     }
 
     companion object {

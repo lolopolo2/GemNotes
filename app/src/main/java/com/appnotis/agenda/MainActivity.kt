@@ -80,8 +80,9 @@ import com.appnotis.agenda.ui.AppViewModel
 import com.appnotis.agenda.ui.Permissions
 import com.appnotis.agenda.ui.Tweak
 import com.appnotis.agenda.ui.components.AuroraBackground
+import com.appnotis.agenda.ui.components.BottomFade
 import com.appnotis.agenda.ui.components.AngoIntroOverlay
-import com.appnotis.agenda.ui.components.GemiLife
+import com.appnotis.agenda.ui.components.AnLife
 import com.appnotis.agenda.ui.components.Sparkle
 import com.appnotis.agenda.ui.components.pressScale
 import com.appnotis.agenda.ui.components.softShadow
@@ -129,9 +130,9 @@ class MainActivity : ComponentActivity() {
         pendingIntent = intent
     }
 
-    /** Gemi mira adonde tocas y sabe si llevas un rato sin tocar nada. */
+    /** An mira adonde tocas y sabe si llevas un rato sin tocar nada. */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) GemiLife.touched(ev.x, ev.y)
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) AnLife.touched(ev.x, ev.y)
         return super.dispatchTouchEvent(ev)
     }
 
@@ -264,7 +265,7 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
         ) { t ->
             when (t) {
                 MainActivity.TAB_TODAY -> TodayScreen(
-                    state, pad,
+                    state, pad, NavHeight,
                     onToggle = { vm.toggleDone(it) },
                     onEdit = { editing = it },
                     onTweak = { id, w -> vm.tweak(id, w) },
@@ -301,11 +302,8 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
             Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 28.dp)
                 .background(Brush.verticalGradient(listOf(Nx.Bg.copy(alpha = 0.92f), Nx.Bg.copy(alpha = 0.6f), Color.Transparent))),
         )
-        // Degradado inferior para que las listas se fundan bajo la barra (en Planes ahí está el micrófono).
-        if (tab != MainActivity.TAB_PLANS) Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(148.dp)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Nx.Bg.copy(alpha = 0.85f), Nx.Bg, Nx.Bg))),
-        )
+        // En Hoy el degradado lo pone la propia pantalla, por debajo de An; en Planes ahí está el micrófono.
+        if (tab == MainActivity.TAB_SETTINGS) BottomFade()
         Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
             GlassNavBar(tab, navItems) { tab = it }
         }

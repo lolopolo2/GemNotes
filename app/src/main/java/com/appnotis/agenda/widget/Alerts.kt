@@ -39,6 +39,17 @@ object AlertDetector {
     private val promo = Regex("oferta|promoci|descubre|consigue|sorteo|descuento|financia|hipoteca|pr[eé]stamo|gana ", RegexOption.IGNORE_CASE)
     private val missed = Regex("llamadas? perdidas?|missed call", RegexOption.IGNORE_CASE)
 
+    private val amount = Regex("(\\d[\\d.]*(?:,\\d{1,2})?)\\s?(?:€|eur\\b|euros)", RegexOption.IGNORE_CASE)
+    private val place = Regex("\\ben (?:el comercio )?([A-ZÁÉÍÓÚÑ0-9][\\p{L}0-9.*&'/-]*(?: [A-ZÁÉÍÓÚÑ0-9&][\\p{L}0-9.*&'/-]*){0,3})")
+    private val incoming = Regex("recibid|recibiste|ingreso|abono|te ha enviado|devoluci", RegexOption.IGNORE_CASE)
+
+    /** "Has pagado 23,50 EUR con tu tarjeta en MERCADONA" → "23,50 € en MERCADONA". Lo que entra, con un +. */
+    fun short(text: String): String {
+        val a = amount.find(text)?.groupValues?.get(1) ?: return text.take(140)
+        if (incoming.containsMatchIn(text)) return "+$a €" + (Regex("\\bde ([A-ZÁÉÍÓÚÑ]\\p{L}+(?: [A-ZÁÉÍÓÚÑ]\\p{L}+)?)").find(text)?.let { " de ${it.groupValues[1]}" } ?: "")
+        return place.find(text)?.let { "$a € en ${it.groupValues[1].trimEnd('.')}" } ?: text.take(140)
+    }
+
     /** Clasifica una notificación; null si no es un aviso importante. */
     fun find(pkg: String, appLabel: String?, n: Notification, now: Long = System.currentTimeMillis()): Signals.Alert? {
         if (n.flags and (Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_FOREGROUND_SERVICE) != 0) return null
@@ -74,7 +85,7 @@ object AlertDetector {
                 else -> title
             }
             val detail = (if (main == text) title else text).takeIf { it.isNotBlank() && it != main }
-            return Signals.Alert(Signals.Alert.Kind.BANK, app, main.take(140), detail?.take(80), app, pkg, now, now + 3_600_000L)
+            return Signals.Alert(Signals.Alert.Kind.BANK, app, short(main), detail?.take(80), app, pkg, now, now + 3_600_000L)
         }
         return null
     }
@@ -148,5 +159,48 @@ object Battery {
             lowLevel = low
             Signals.refresh(ctx)
         }
+    }
+}
+
+/** Paquetes: lo que dicen los avisos de las tiendas y las empresas de reparto (solo reglas, en local). */
+object ParcelDetector {
+    private val apps = Regex(
+        "amazon\\.mshop|correos|seur|\\.gls|mrw|dhl|com\\.ups|nacex|\\.ctt|inpost|celeritas|paack|tipsa|fedex|" +
+            "aliexpress|vinted|wallapop|shein|zzkko|zara|inditex|ebay|pccomponentes|elcorteingles|mediamarkt|decathlon|miravia|temu",
+        RegexOption.IGNORE_CASE,
+    )
+    private val delivered = Regex("(ha sido|fue|hemos|est[aá]|pedido|paquete|env[ií]o)[^.]{0,25}\\bentregad[oa]\\b|\\bentregad[oa]s?\\s*[:.!]|^entregad[oa]|\\bdelivered\\b", RegexOption.IGNORE_CASE)
+    private val pickup = Regex("list[oa] para (su |tu )?recog|disponible (para|en)[^.]{0,30}(recog|oficina|punto|locker)|punto de recogida|puedes (pasar a )?recoger|ready for pickup", RegexOption.IGNORE_CASE)
+    private val today = Regex("en reparto|(llega|llegar[aá]|entrega(remos|r[aá])?|ser[aá] entregad[oa]|recibir[aá]s?|sale)[^.]{0,30}\\bhoy\\b|\\bhoy\\b[^.]{0,25}(llega|entreg|recib)|out for delivery|arriving today", RegexOption.IGNORE_CASE)
+    private val tomorrow = Regex("(llega|llegar[aá]|entrega(remos|r[aá])?|ser[aá] entregad[oa]|recibir[aá]s?)[^.]{0,30}\\bma[nñ]ana\\b|arriving tomorrow", RegexOption.IGNORE_CASE)
+
+    enum class State { TODAY, TOMORROW, PICKUP, DELIVERED }
+
+    fun isShop(pkg: String) = apps.containsMatchIn(pkg)
+
+    /** En qué punto está el paquete, o null si el aviso no habla de una entrega. */
+    fun state(text: String): State? = when {
+        pickup.containsMatchIn(text) -> State.PICKUP
+        today.containsMatchIn(text) -> State.TODAY
+        tomorrow.containsMatchIn(text) -> State.TOMORROW
+        delivered.containsMatchIn(text) -> State.DELIVERED
+        else -> null
+    }
+
+    fun find(pkg: String, app: String, n: Notification, at: Long): Signals.Alert? {
+        val e = n.extras ?: return null
+        val title = e.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val text = (e.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
+        val st = state("$title. $text") ?: return null
+        val zone = java.time.ZoneId.systemDefault()
+        val day = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+        fun until(plus: Long, hour: Int) = day.plusDays(plus).atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()
+        val (says, ends) = when (st) {
+            State.TODAY -> "Llega hoy" to until(0, 23)
+            State.TOMORROW -> "Llega mañana" to until(1, 0)
+            State.PICKUP -> "Listo para recoger" to at + 3 * 86_400_000L
+            State.DELIVERED -> "Entregado" to at + 2 * 3_600_000L
+        }
+        return Signals.Alert(Signals.Alert.Kind.PARCEL, says, "Paquete de $app", null, app, pkg, at, ends)
     }
 }

@@ -23,7 +23,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -54,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -68,11 +72,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -91,13 +99,17 @@ import com.appnotis.agenda.data.Task
 import com.appnotis.agenda.ui.Tweak
 import com.appnotis.agenda.ui.components.AngoTitle
 import com.appnotis.agenda.ui.components.DrawnCheck
-import com.appnotis.agenda.ui.components.Gemi
+import com.appnotis.agenda.ui.components.An
+import com.appnotis.agenda.ui.components.BottomFade
 import com.appnotis.agenda.ui.components.GlassCard
+import com.appnotis.agenda.ui.components.LocalHome
 import com.appnotis.agenda.ui.components.Mood
 import com.appnotis.agenda.ui.components.Sparkle
+import com.appnotis.agenda.ui.components.Yard
 import com.appnotis.agenda.ui.components.enterUp
 import com.appnotis.agenda.ui.components.pressScale
 import com.appnotis.agenda.ui.components.rememberRestingMood
+import com.appnotis.agenda.ui.components.seat
 import com.appnotis.agenda.ui.components.softShadow
 import com.appnotis.agenda.ui.components.taskMotion
 import com.appnotis.agenda.ui.theme.Nx
@@ -117,7 +129,7 @@ private class Slot(val at: Long, val task: Task? = null, val event: CalendarRepo
 }
 
 /**
- * Hoy, con aspecto de agenda: Gemi te cuenta cómo va el día, el calendario (semana o mes) y debajo el
+ * Hoy, con aspecto de agenda: An te cuenta cómo va el día, el calendario (semana o mes) y debajo el
  * día elegido, por horas, con tus tareas y los eventos de Google Calendar. En el día de hoy salen además
  * lo atrasado, lo que no tiene fecha y lo que viene.
  */
@@ -125,6 +137,8 @@ private class Slot(val at: Long, val task: Task? = null, val event: CalendarRepo
 fun TodayScreen(
     state: AppState,
     contentPadding: PaddingValues,
+    /** Lo que ocupa la barra de menús de abajo (sin contar la zona de gestos). */
+    navHeight: androidx.compose.ui.unit.Dp,
     onToggle: (Task) -> Unit,
     onEdit: (Task) -> Unit,
     onTweak: (String, Tweak) -> Unit,
@@ -184,8 +198,19 @@ fun TodayScreen(
         }
     }
 
+    // An tiene su sitio en la cabecera, pero se dibuja encima de todo para poder corretear por la pantalla.
+    var home by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var seat by remember { mutableStateOf<Rect?>(null) }
+    val density = LocalDensity.current
+    val yard = remember(density) { Yard(with(density) { AnSize.toPx() } * 0.76f) }
+    val gestures = WindowInsets.navigationBars.getBottom(density)
+    CompositionLocalProvider(LocalHome provides { home }) {
+    Box(Modifier.fillMaxSize().onGloballyPositioned { home = it }.onSizeChanged {
+        yard.area = Size(it.width.toFloat(), it.height.toFloat())
+        yard.floor = it.height - gestures - with(density) { navHeight.toPx() } - yard.body / 2
+    }) {
     LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item(key = "head") { Head(state.tasks, soon, now, today) }
+        item(key = "head") { Head(state.tasks, soon, now, today) { seat = it } }
         if (setupNeeded) item(key = "setup") {
             GlassCard(Modifier.fillMaxWidth().clickable(onClick = onSetup), tint = Nx.Amber, corner = 20.dp, padding = 14.dp) {
                 Text("Termina de configurar Ango", style = MaterialTheme.typography.titleSmall, color = Nx.Text)
@@ -272,6 +297,21 @@ fun TodayScreen(
             }
         }
     }
+    BottomFade()
+    seat?.let { s ->
+        yard.home = s.center
+        val mine = Agenda.today(state.tasks)
+        val hour = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).hour
+        val resting = rememberRestingMood(night = hour >= 23 || hour < 7)
+        An(
+            Modifier.graphicsLayer { translationX = s.left; translationY = s.top }, size = AnSize,
+            mood = if (resting == Mood.Idle && mine.isNotEmpty() && mine.all { it.done }) Mood.Proud else resting,
+            // Cada tarea que haces la celebra.
+            cheer = state.tasks.count { it.done }, yard = yard,
+        )
+    }
+    }
+    }
 }
 
 /** La hora a la que toca ese día una tarea que se repite. */
@@ -298,16 +338,17 @@ private fun LazyListScope.section(key: String, title: String, tone: Tone = Tone.
 
 // ---------------------------------------------------------------- cabecera
 
-/** Nombre, fecha y Gemi, que en su bocadillo te dice cómo va el día. */
+private val AnSize = 96.dp
+
+/** Nombre, fecha y An, que en su bocadillo te dice cómo va el día. */
 @Composable
-private fun Head(tasks: List<Task>, events: List<CalendarRepo.Event>, now: Long, today: LocalDate) {
+private fun Head(tasks: List<Task>, events: List<CalendarRepo.Event>, now: Long, today: LocalDate, onSeat: (Rect?) -> Unit) {
     val mine = Agenda.today(tasks)
     val left = mine.filter { !it.done }
     val late = Agenda.overdue(tasks)
     val allDone = mine.isNotEmpty() && left.isEmpty()
     val hour = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).hour
     val asleep = hour >= 23 || hour < 7
-    val resting = rememberRestingMood(asleep)
 
     // Lo siguiente con hora, sea tarea o evento.
     val next = (
@@ -338,14 +379,9 @@ private fun Head(tasks: List<Task>, events: List<CalendarRepo.Event>, now: Long,
                 AngoTitle()
                 Text(Fmt.longDate(today), style = MaterialTheme.typography.bodyLarge, color = Nx.TextDim, modifier = Modifier.enterUp(0))
             }
-            Gemi(
-                size = 96.dp,
-                mood = if (allDone && resting != Mood.Sleep) Mood.Proud else resting,
-                // Cada tarea que haces la celebra.
-                cheer = tasks.count { it.done },
-            )
+            Box(Modifier.size(AnSize).seat(onSeat))
         }
-        // El bocadillo, con su pico hacia Gemi.
+        // El bocadillo, con su pico hacia An.
         val density = LocalDensity.current
         val tail = with(density) { 10.dp.toPx() }
         val radius = with(density) { 22.dp.toPx() }
@@ -367,7 +403,7 @@ private fun Head(tasks: List<Task>, events: List<CalendarRepo.Event>, now: Long,
                 .padding(start = 18.dp, end = 18.dp, top = 24.dp, bottom = 14.dp),
         ) {
             val on = MaterialTheme.colorScheme.onPrimaryContainer
-            AnimatedContent(title to sub, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(140)) }, label = "gemi") { (a, b) ->
+            AnimatedContent(title to sub, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(140)) }, label = "an") { (a, b) ->
                 Column {
                     Text(a, style = MaterialTheme.typography.titleLarge, color = on)
                     Text(b, style = MaterialTheme.typography.bodyMedium, color = on.copy(alpha = 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -461,7 +497,7 @@ private fun RepeatRow(t: Task, onEdit: (Task) -> Unit, modifier: Modifier = Modi
     }
 }
 
-/** Un día sin nada: Gemi (si no está ya sola arriba) y un botón para apuntar algo justo en ese día. */
+/** Un día sin nada: An (si no está ya sola arriba) y un botón para apuntar algo justo en ese día. */
 @Composable
 private fun Empty(day: LocalDate, today: LocalDate, alone: Boolean, modifier: Modifier, onAdd: () -> Unit) {
     if (day == today && !alone) return

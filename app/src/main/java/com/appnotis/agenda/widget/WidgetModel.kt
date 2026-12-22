@@ -78,14 +78,13 @@ data class WidgetModel(
             val pendingToday = today.filter { !it.done }
             val done = today.count { it.done }
 
-            // Eventos del calendario: los de hoy que no han terminado (con hora) y los de todo el día.
+            // Los eventos con hora de hoy que no han terminado (los de todo el día van aparte).
             val timedEvents = events.filter { it.date == todayDate && !it.allDay && it.end > now }
-            val allDayEvents = events.filter { it.date == todayDate && it.allDay }
             val tomorrowEvents = events.filter { it.date == tomorrowDate }
 
             // Primero lo de hoy con hora, luego lo de hoy sin hora, lo atrasado, lo que no tiene fecha y lo de otros días.
             val timed = (pendingToday.filter { !it.noTime }.map { item(it, now) } + timedEvents.map { eventItem(it, now) }).sortedBy { it.at }
-            val untimed = pendingToday.filter { it.noTime }.map { item(it, now) } + allDayEvents.map { eventItem(it, now) }
+            val untimed = pendingToday.filter { it.noTime }.map { item(it, now) }
             val overdue = Agenda.overdue(state.tasks).map { item(it, now) }
             val undated = Agenda.undated(state.tasks).map { item(it, now) }
             val upcoming = (
@@ -110,7 +109,7 @@ data class WidgetModel(
                 done = done,
                 total = today.size,
                 focus = focus,
-                next = ordered.drop(1).take(6),
+                next = ordered.drop(1).take(10),
                 level = when {
                     code != null || alertList.isNotEmpty() -> Level.CRITICAL
                     nothingLeft -> Level.CALM
@@ -127,7 +126,7 @@ data class WidgetModel(
                 alerts = alertList,
                 tomorrow = (
                     state.tasks.filter { !it.done && it.dueAt != null && Fmt.date(it.dueAt) == tomorrowDate }.map { item(it, now) } +
-                        tomorrowEvents.map { eventItem(it, now) }
+                        tomorrowEvents.filter { !it.allDay }.map { eventItem(it, now) }
                     ).sortedBy { it.at ?: 0L }.take(3),
                 context = focus?.takeIf { !it.isEvent }?.let { f -> state.tasks.firstOrNull { it.id == f.id }?.note?.takeIf { it.isNotBlank() } },
             )

@@ -67,7 +67,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -118,10 +117,12 @@ import com.appnotis.agenda.ui.PlanTurn
 import com.appnotis.agenda.ui.Tweak
 import com.appnotis.agenda.ui.components.AiLoader
 import com.appnotis.agenda.ui.components.DrawnCheck
-import com.appnotis.agenda.ui.components.Gemi
+import com.appnotis.agenda.ui.components.An
+import com.appnotis.agenda.ui.components.LocalHome
 import com.appnotis.agenda.ui.components.Mood
 import com.appnotis.agenda.ui.components.enterUp
 import com.appnotis.agenda.ui.components.pressScale
+import com.appnotis.agenda.ui.components.seat
 import com.appnotis.agenda.ui.components.softShadow
 import com.appnotis.agenda.ui.theme.Nx
 import kotlinx.coroutines.delay
@@ -196,7 +197,7 @@ fun PlanesScreen(
         if (turns.isNotEmpty()) list.animateScrollToItem(turns.size)
     }
 
-    // Los dos sitios de Gemi: el centro (cuando no hay nada) y su asiento encima del campo.
+    // Los dos sitios de An: el centro (cuando no hay nada) y su asiento encima del campo.
     var stage by remember { mutableStateOf<Rect?>(null) }
     var seat by remember { mutableStateOf<Rect?>(null) }
     var home by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -220,7 +221,7 @@ fun PlanesScreen(
             }
         }
 
-        // El asiento de Gemi, justo encima del campo, y el micrófono en el centro.
+        // El asiento de An, justo encima del campo, y el micrófono en el centro.
         Box(Modifier.fillMaxWidth()) {
             Box(Modifier.align(Alignment.BottomStart).padding(start = 18.dp).size(SeatSize).seat { seat = it })
             androidx.compose.animation.AnimatedVisibility(
@@ -233,7 +234,7 @@ fun PlanesScreen(
         }
     }
 
-    // ---- Gemi: una sola en toda la pantalla, que va de un sitio a otro ----
+    // ---- An: una sola en toda la pantalla, que va de un sitio a otro ----
     val atHome = turns.isEmpty() && !typing
     val target = if (atHome) stage ?: seat else seat
     if (target != null) {
@@ -264,7 +265,7 @@ fun PlanesScreen(
         val currentText by rememberUpdatedState(text)
         val currentTarget by rememberUpdatedState(target)
         Walker(target) { lean ->
-            Gemi(
+            An(
                 size = StageSize, mood = mood,
                 look = {
                     val t = currentText
@@ -287,16 +288,7 @@ fun PlanesScreen(
 private val StageSize = 124.dp
 private val SeatSize = 80.dp
 
-/** Dice dónde está este hueco dentro de la pantalla de Planes. */
-@Composable
-private fun Modifier.seat(onPlace: (Rect) -> Unit): Modifier {
-    val home = LocalHome.current
-    return onGloballyPositioned { c -> home()?.takeIf { it.isAttached && c.isAttached }?.let { onPlace(it.localBoundingBoxOf(c, clipBounds = false)) } }
-}
-
-private val LocalHome = staticCompositionLocalOf<() -> LayoutCoordinates?> { { null } }
-
-/** Lleva a Gemi hasta [target] con un muelle, cambiando de tamaño por el camino e inclinándose al correr. */
+/** Lleva a An hasta [target] con un muelle, cambiando de tamaño por el camino e inclinándose al correr. */
 @Composable
 private fun Walker(target: Rect, content: @Composable (lean: () -> Float) -> Unit) {
     val full = with(LocalDensity.current) { StageSize.toPx() }
@@ -316,13 +308,13 @@ private fun Walker(target: Rect, content: @Composable (lean: () -> Float) -> Uni
 }
 
 
-/** Pantalla vacía: Gemi te pregunta y tres ejemplos que se pueden tocar. */
+/** Pantalla vacía: An te pregunta y tres ejemplos que se pueden tocar. */
 @Composable
-private fun Welcome(small: Boolean, onStage: (Rect) -> Unit, onExample: (String) -> Unit) {
+private fun Welcome(small: Boolean, onStage: (Rect?) -> Unit, onExample: (String) -> Unit) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         AnimatedVisibility(!small) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(StageSize).seat(onStage)) // aquí se pone Gemi
+                Box(Modifier.size(StageSize).seat(onStage)) // aquí se pone An
                 Spacer(Modifier.height(6.dp))
             }
         }
@@ -375,7 +367,7 @@ private fun TurnView(
         AnimatedContent(turn.phase, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(140)) }, label = "turn") { phase ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (phase) {
-                    // Pensar ya lo hace Gemi; aquí basta con decirlo.
+                    // Pensar ya lo hace An; aquí basta con decirlo.
                     PlanTurn.Phase.THINKING -> ShimmerText("Lo estoy entendiendo…", MaterialTheme.typography.bodyMedium)
                     PlanTurn.Phase.NOTHING -> Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("No veo nada que apuntar en este texto.", style = MaterialTheme.typography.bodyMedium, color = Nx.TextDim, modifier = Modifier.weight(1f))

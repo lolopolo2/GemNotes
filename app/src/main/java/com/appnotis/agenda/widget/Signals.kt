@@ -21,15 +21,31 @@ object Signals {
     )
 
 
+    /** Copiado hace un momento: el widget lo dice. */
+    @Volatile var copied = false
+
+    /** Lo que acabas de marcar como hecho desde el widget, por si fue sin querer. */
+    data class Done(val id: String, val title: String, val until: Long)
+
+    @Volatile private var done: Done? = null
+    fun done(now: Long = System.currentTimeMillis()) = done?.takeIf { it.until > now }
+
+    /** Ofrece «Deshacer» unos segundos. */
+    fun offerUndo(ctx: Context, id: String, title: String) {
+        done = Done(id, title, System.currentTimeMillis() + 8_000)
+        refresh(ctx)
+        AppNotisApp.scope.launch { kotlinx.coroutines.delay(8_200); refresh(ctx) }
+    }
+
+    fun clearUndo() { done = null }
+
     @Volatile private var code: Code? = null
 
-    /** Sube con cada cambio de aquí: el widget la observa para redibujarse al momento. */
-    val version = kotlinx.coroutines.flow.MutableStateFlow(0)
 
     fun code(now: Long = System.currentTimeMillis()): Code? = code?.takeIf { it.expiresAt > now }
 
     fun setCode(ctx: Context, c: Code) {
-        code = c
+        code = c; copied = false
         refresh(ctx)
     }
 
@@ -56,7 +72,7 @@ object Signals {
         /** Clave de la notificación: si la quitas de la barra, se quita también del widget. */
         val key: String? = null,
     ) {
-        enum class Kind { TORCH, CALL, BANK, BATTERY }
+        enum class Kind { TORCH, CALL, BANK, BATTERY, PARCEL }
     }
 
     private val alerts = java.util.concurrent.CopyOnWriteArrayList<Alert>()
@@ -64,15 +80,16 @@ object Signals {
     fun alerts(now: Long = System.currentTimeMillis()): List<Alert> = alerts.filter { it.expiresAt > now }.sortedByDescending { it.at }
 
     fun addAlert(ctx: Context, a: Alert) {
-        alerts.removeAll { (a.key != null && it.key == a.key) || it.expiresAt <= a.at }
+        alerts.removeAll { (a.key != null && it.key == a.key) || (a.kind == Alert.Kind.PARCEL && it.kind == a.kind && it.pkg == a.pkg) || it.expiresAt <= a.at }
         alerts += a
-        while (alerts.size > 6) alerts.removeAt(0)
+        while (alerts.size > 8) alerts.removeAt(0)
         refresh(ctx)
     }
 
     /** La notificación ya no está (la abriste o la quitaste): fuera también del widget. */
     fun removeAlertKey(ctx: Context, key: String) {
-        if (alerts.removeAll { it.key == key }) refresh(ctx)
+        // Un paquete sigue de camino aunque quites su aviso.
+        if (alerts.removeAll { it.key == key && it.kind != Alert.Kind.PARCEL }) refresh(ctx)
     }
 
     /** "Ya está": quita el aviso que se ve (o todos si no se sabe cuál). */
@@ -87,25 +104,7 @@ object Signals {
     fun nextExpiry(now: Long = System.currentTimeMillis()): Long? =
         listOfNotNull(code(now)?.expiresAt, alerts(now).minOfOrNull { it.expiresAt }).minOrNull()
 
-    // ---- IA trabajando ----
-
-    /** Qué está haciendo Gemini Nano ahora mismo (null = nada). Solo en memoria. */
-    @Volatile var aiWork: String? = null
-        private set
-
-    fun aiStart(what: String) {
-        aiWork = what
-        refresh(AppNotisApp.instance)
-    }
-
-    fun aiEnd() {
-        if (aiWork == null) return
-        aiWork = null
-        refresh(AppNotisApp.instance)
-    }
-
     fun refresh(ctx: Context) {
-        version.value++
         val app = ctx.applicationContext
         AppNotisApp.scope.launch { WidgetUpdater.refresh(app) }
     }

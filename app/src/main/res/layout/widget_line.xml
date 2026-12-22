@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El widget en una fila: fecha y tiempo arriba, las tarjetas debajo y el botón de apuntar a la derecha. Sin fondo. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="8dp" android:paddingEnd="12dp">
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+        <LinearLayout android:id="@+id/w_head" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="10dp">
+            <TextView android:id="@+id/w_date" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1"
+                android:fontFamily="google-sans-medium" android:textSize="14sp" android:textColor="@color/brief_label" android:shadowColor="#80000000" android:shadowRadius="8" android:shadowDy="1" />
+            <ImageView android:id="@+id/w_wx" android:layout_width="17dp" android:layout_height="17dp" android:layout_marginStart="10dp" android:tint="@color/brief_label" android:visibility="gone" />
+            <TextView android:id="@+id/w_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="4dp" android:maxLines="1"
+                android:fontFamily="google-sans-medium" android:textSize="14sp" android:textColor="@color/brief_label" android:shadowColor="#80000000" android:shadowRadius="8" android:shadowDy="1" android:visibility="gone" />
+            <TextView android:id="@+id/w_dots" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:maxLines="1"
+                android:textSize="7sp" android:letterSpacing="0.3" android:textColor="@color/brief_label" android:shadowColor="#80000000" android:shadowRadius="8" android:shadowDy="1" android:alpha="0.7" />
+        </LinearLayout>
+        <FrameLayout android:id="@+id/w_slot" android:layout_width="match_parent" android:layout_height="wrap_content" />
+    </LinearLayout>
+    <ImageView android:id="@+id/w_button" android:layout_width="50dp" android:layout_height="50dp" android:layout_marginStart="8dp" android:padding="13dp"
+        android:background="@drawable/widget_button" android:src="@drawable/ic_w_plus" android:tint="@android:color/system_accent1_900" />
+</LinearLayout>

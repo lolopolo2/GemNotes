@@ -33,6 +33,8 @@ import java.time.ZoneOffset
 object CalendarRepo {
     private const val TAG = "CalendarRepo"
 
+    enum class Special { BIRTHDAY, HOLIDAY }
+
     data class Event(
         val id: Long,
         val title: String,
@@ -43,6 +45,8 @@ object CalendarRepo {
         /** Día del evento (para los de todo el día, que vienen en UTC). */
         val date: LocalDate,
         val color: Int?,
+        /** Cumpleaños de tus contactos o festivo del calendario de fiestas. */
+        val special: Special? = null,
     )
 
     private val _events = MutableStateFlow<List<Event>>(emptyList())
@@ -123,7 +127,7 @@ object CalendarRepo {
             CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE,
             CalendarContract.Instances.BEGIN, CalendarContract.Instances.END,
             CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.EVENT_LOCATION,
-            CalendarContract.Instances.DISPLAY_COLOR,
+            CalendarContract.Instances.DISPLAY_COLOR, CalendarContract.Instances.OWNER_ACCOUNT,
         )
         val sel = "${CalendarContract.Instances.VISIBLE} = 1 AND " +
             // COALESCE: en muchos calendarios estos campos vienen vacíos (NULL), y NULL != x no cuenta como cierto.
@@ -143,6 +147,7 @@ object CalendarRepo {
                     location = c.getString(5)?.trim()?.ifEmpty { null },
                     date = date,
                     color = if (c.isNull(6)) null else c.getInt(6),
+                    special = special(c.getString(1).orEmpty(), c.getString(7).orEmpty()),
                 )
                 if (date in first..last) out += event
                 // Los que duran varios días (vacaciones, un viaje) salen en cada uno, como algo de todo el día.
@@ -155,6 +160,12 @@ object CalendarRepo {
         }
         out.distinctBy { Triple(it.id, it.begin, it.date) }
     }.onFailure { Log.w(TAG, "No pude leer el calendario", it) }.getOrDefault(emptyList())
+
+    private fun special(title: String, owner: String): Special? = when {
+        owner.contains("#contacts@") || Regex("cumplea[nñ]os|birthday", RegexOption.IGNORE_CASE).containsMatchIn(title) -> Special.BIRTHDAY
+        owner.contains("#holiday") -> Special.HOLIDAY
+        else -> null
+    }
 
     /** Abre el evento en la app de calendario. */
     fun openIntent(id: Long): Intent =

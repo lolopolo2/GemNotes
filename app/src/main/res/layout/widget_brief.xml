@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Widget 4×1 transparente: las tarjetas pasan solas cada 40 s con un fundido (lo anima el launcher, no la app). -->
-<ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/brief_flipper"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:autoStart="true" android:flipInterval="40000"
-    android:inAnimation="@anim/brief_in" android:outAnimation="@anim/brief_out"
-    android:measureAllChildren="false" />

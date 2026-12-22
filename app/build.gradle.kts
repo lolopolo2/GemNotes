@@ -54,8 +54,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-process:2.11.1")
 
-    // Widget de la pantalla de inicio
-    implementation("androidx.glance:glance-appwidget:1.2.0")
 
 
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")

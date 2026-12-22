@@ -1,13 +1,11 @@
-# GemNotes
+# Ango
 
-Agenda personal para Pixel que usa **Gemini Nano en el propio móvil** (AICore, vía ML Kit GenAI Prompt API) para convertir lo que escribes, tus mensajes y tus capturas en recordatorios. Nada sale del teléfono.
-
-▶️ **Vídeo de presentación:** [GemNotes_promo.mp4](GemNotes_promo.mp4)
+**A**genda + **G**emini + n**o**tes: la agenda para Pixel que entiende lo que le escribes o le dictas con **Gemini Nano en el propio móvil** (AICore, vía ML Kit GenAI Prompt API). Antes se llamaba GemNotes.
 
 > [!IMPORTANT]
-> **GemNotes solo funciona en móviles con Gemini Nano.** La IA corre dentro del teléfono a través de AICore (ML Kit GenAI Prompt API), y Google solo la ofrece en algunos modelos. Además, la app necesita **Android 16 o superior**.
+> **Ango está pensada para móviles con Gemini Nano.** La IA corre dentro del teléfono a través de AICore (ML Kit GenAI Prompt API), y Google solo la ofrece en algunos modelos. Además, la app necesita **Android 16 o superior**.
 >
-> Sin Gemini Nano la app no puede entender tus mensajes ni lo que escribes como en el vídeo: solo quedarían unas reglas básicas de fechas y horas.
+> Sin Gemini Nano sigue funcionando, pero solo con reglas de fechas, horas y repeticiones: separa y titula peor las tareas.
 >
 > La app se ha desarrollado y probado en un **Google Pixel 10 Pro**.
 
@@ -35,94 +33,45 @@ Lista oficial de Google de dispositivos con la Prompt API de Gemini Nano ([fuent
 - Tu móvil tiene que tener **Android 16 o superior**.
 - El modelo de Gemini Nano tiene que estar descargado. La app lo comprueba y te deja descargarlo desde *Ajustes → Gemini Nano*.
 - Según Google, el modelo disponible puede variar con la RAM, la versión de Android y las actualizaciones de AICore de cada móvil. Los móviles con **Gemini Nano 4** (Pixel 10 y 11, Galaxy S25 y S26, OnePlus 13 y 15…) tienen la versión más reciente del modelo; los Pixel 9 llevan Gemini Nano 3 y algunos Xiaomi, POCO y vivo, Gemini Nano 2.
-- Android solo deja usar Gemini Nano con la app en primer plano. Por eso, en segundo plano GemNotes usa reglas locales y Gemini repasa la propuesta al tocar la píldora.
+- Android solo deja usar Gemini Nano con la app en primer plano, que es justo cuando Ango lo usa: en Planes.
 
 ## Qué hace
 
-| Función | Cómo |
+| | |
 |---|---|
-| **Escribir y que lo entienda** | "Mañana llamar al dentista a las 17:30 y comprar pan a las 7" → Nano separa las tareas, pone día, hora y aviso. Tú revisas y guardas. |
-| **Planes en tus mensajes** | Un `NotificationListenerService` lee en local las notificaciones de WhatsApp, Telegram, Mensajes, Gmail… Si ve un plan, te propone un recordatorio con *Crear / Ignorar*. |
-| **Tarjeta flotante** | Al tocar la propuesta se abre una tarjeta sobre lo que estés haciendo; ahí Nano revisa el mensaje y corrige la propuesta. |
-| **Capturas inteligentes** | Cada captura de pantalla nueva pasa por OCR local (ML Kit) y Nano (multimodal): título, resumen, categoría, búsqueda por contenido y recordatorio si hay fecha. |
-| **Avisos que suenan** | Alarmas exactas (`USE_EXACT_ALARM`) por el canal de alarma, con *Hecho* y *Posponer*. Se reprograman al reiniciar. |
-| **Live Update** | Al completar algo o al saltar un aviso aparece un rato una barra de progreso del día (`Notification.ProgressStyle` promocionada): chip en la barra de estado y tarjeta en la pantalla de bloqueo. |
-| **Compartir** | "Compartir → Analizar con AppNotis" desde cualquier chat (texto) o imagen. |
+| **Hoy** | Una agenda: la semana (o el mes) arriba y el día por horas debajo, con tus tareas y los eventos de Google Calendar. Lo atrasado se pasa a otro momento con dos toques. |
+| **Planes** | Escribes o dictas «mandarle un audio a Marta y mañana a las 5 el dentista» y se guarda al momento, con *Deshacer* y retoques de un toque. Sin hora, queda para hoy; también puede ir sin fecha, repetirse o ser una alarma. |
+| **An, la mascota** | Una estrella que se expresa solo con los ojos y su forma: mira lo que escribes, piensa, celebra, juega con la pantalla de día y duerme de noche. |
+| **Google Calendar** | Ve tus eventos y, si quieres, apunta también ahí tus tareas. Si cambias o borras la tarea, el evento cambia con ella. |
+| **Avisos** | Recordatorios o alarmas a pantalla completa. Insisten si los quitas sin hacerlos, y te recuerdan lo pendiente si llevas horas sin mirar la app. |
+| **Widget «De un vistazo»** | Lo siguiente, lo pendiente, el tiempo y la lluvia, códigos de verificación (con botón de copiar), banco, llamadas perdidas, paquetes, cumpleaños y festivos. Con un botón para apuntar; al estirarlo se convierte en lista. |
 
-## Limitación importante de Android
+## Privacidad
 
-AICore **solo permite usar Gemini Nano con la app visible** (error `BACKGROUND_USE_BLOCKED`, ni siquiera con un *foreground service*). Por eso:
+- Las tareas se guardan solo en el móvil y la IA corre dentro de él. El dictado usa el reconocedor de voz del propio móvil.
+- **Internet solo se usa para el tiempo**, está apagado de serie y manda a [Open-Meteo](https://open-meteo.com) las coordenadas de tu zona redondeadas a unos 10 km (o el nombre de la ciudad, al buscarla).
+- De las notificaciones solo se miran las del correo (códigos), bancos, teléfono, tiendas y empresas de reparto, y solo para el widget. Nada de eso se guarda en disco. Las de WhatsApp y otras apps de mensajes no se leen.
 
-1. En segundo plano, unas reglas locales en español (`HeuristicParser`) detectan fechas, horas y planes al instante y lanzan la propuesta.
-2. Cuando tocas la propuesta (tarjeta flotante) o abres la app, Nano la revisa y la corrige.
-3. Nano también se equivoca contando días de la semana; se le da un calendario explícito y las reglas locales validan la fecha.
+| Permiso | Para qué |
+|---|---|
+| Notificaciones, alarmas exactas y pantalla completa | Que los avisos lleguen a su hora |
+| Acceso a notificaciones | Códigos, banco, llamadas y paquetes en el widget (opcional) |
+| Calendario | Ver tus eventos y apuntar los que elijas (opcional) |
+| Micrófono | Dictar en Planes; solo escucha mientras el botón está encendido (opcional) |
+| Internet y ubicación aproximada | El tiempo en el widget (opcional; la ubicación se puede cambiar por el nombre de tu ciudad) |
 
-## Píldora en pantalla (accesibilidad)
+## Cómo está hecha
 
-Con el servicio **AppNotis · planes en pantalla** activo (Ajustes > Accesibilidad), cuando llega un plan aparece una píldora flotante encima de lo que estés usando, también dentro de la conversación de WhatsApp (ahí no llega notificación):
+Kotlin y Jetpack Compose (Material 3 Expressive), minSdk 36. Todo en `app/src/main/java/com/appnotis/agenda`:
 
-- El servicio solo recibe eventos de las apps de mensajería elegidas y solo analiza los mensajes **nuevos** que entran por abajo; al abrir un chat o desplazarte por el historial no analiza nada.
-- La píldora (`overlay/PlanPill.kt`) es una ventana `TYPE_ACCESSIBILITY_OVERLAY`: no necesita el permiso "mostrar sobre otras apps" y solo ocupa su tamaño. Tócala para desplegarla, usa el botón de alarma para crearla directamente o deslízala hacia abajo para dejarla para luego (queda en *Planes* con una notificación silenciosa). Se retira sola a los 9 s.
-- Al desplegarla se abre un instante `NanoBridgeActivity`, una actividad invisible y que no recibe toques, para que Gemini Nano pueda revisar la propuesta (unos 1 s) y se cierra sola.
-- Si el servicio está apagado o el móvil está bloqueado, se usa la notificación de siempre.
-- La notificación y la pantalla comparten la clave de "ya visto" (solo el texto), así que el mismo mensaje no se propone dos veces.
-
-## Widget inteligente (en desarrollo)
-
-Un widget de pantalla de inicio que sustituye al Now Brief de Google: en cada momento enseña **lo único que necesitas saber** y deja fuera el ruido. Solo aparece en la pantalla de inicio, nunca en la de bloqueo, y usa siempre los colores del sistema (Material You).
-
-**Dos widgets:**
-
-- **Widget inteligente (4×3, redimensionable).** Cambia de contenido según lo que más importe ahora mismo, de más a menos urgente:
-
-  | Estado | Cuándo | Qué enseña |
-  |---|---|---|
-  | **Código urgente** | Llega un código de verificación | El código en grande, cuánto falta para que caduque y un botón para copiarlo |
-  | **Mención** | Te mencionan con @ en WhatsApp o llega algo que la IA considera vital | El mensaje, el plan que detecta y botones para guardarlo o abrir el chat |
-  | **Al despertar** | Primer desbloqueo de la mañana | «Mientras dormías»: lo importante que llegó por la noche y tu primera tarea |
-  | **Lo siguiente** | Hay tareas pendientes hoy | La tarea que toca, cuándo y dónde, una pista útil sacada de tus avisos y lo que viene después |
-  | **Día cerrado** | No queda nada hoy | Lo de mañana y los planes que quedan por revisar |
-
-  Al cambiar de contenido, lo anterior se desvanece y lo nuevo se recompone por partes.
-
-- **Progreso (2×2).** Un anillo con las tareas hechas hoy (por ejemplo `2/5`) y la hora de la siguiente.
-
-**Dos estilos a elegir.** El estilo del widget se podrá cambiar en Ajustes de la app:
-
-- **Refinado:** cristal translúcido, un único color de acento, botón principal en píldora de alto contraste y un desenfoque de color que se mueve despacio.
-- **Material 3 Expressive:** como un widget de Google en un Pixel: superficies sólidas, bloques de color tonal, formas Expressive (galleta, trébol) que giran despacio y animaciones con rebote.
-
-El diseño completo, con vistas previas que se abren en el navegador, está en [`docs/widget/`](docs/widget/). El encargo para programarlo es [`docs/widget/README.md`](docs/widget/README.md).
-
-## Compilar e instalar
-
-Requisitos: Android Studio (JDK incluido), Android SDK con plataforma 37.2 (Gradle la descarga sola) y un Pixel con Gemini Nano.
-
-```powershell
-.\gradlew.bat installDebug
-```
-
-O abre la carpeta en Android Studio y pulsa ▶ con el Pixel conectado.
-
-En el primer arranque, la pestaña **Ajustes** muestra qué permisos faltan (leer notificaciones, notificaciones, Live Updates, alarmas exactas y fotos) y el estado de Gemini Nano.
-
-En builds de depuración también se analizan las notificaciones de `adb shell cmd notification post`, útil para probar:
-
-```powershell
-adb shell "cmd notification post -S messaging --conversation 'Lucía' --message 'Lucía:¿Quedamos mañana a las 5 en la biblioteca?' t1 msg"
-```
-
-## Estructura
+- `ai/` — `TaskExtractor` junta a Gemini Nano (separa y titula) con `HeuristicParser` (las fechas las deciden las reglas), y `VoiceInput` dicta sin conexión.
+- `data/` — tareas y ajustes en un JSON privado; `TaskOps` es la única puerta para cambiarlas.
+- `calendar/` — leer y escribir en el calendario del móvil.
+- `notify/` — recordatorios, alarmas y el aviso de cosas sin hacer.
+- `widget/` y `weather/` — el widget, con vistas del sistema (`RemoteViews`), y el tiempo.
+- `ui/` — las tres pantallas y An (`ui/components/Mascot.kt`).
 
 ```
-app/src/main/java/com/appnotis/agenda/
-  ai/        NanoEngine (Gemini Nano), TaskExtractor (prompts + JSON), HeuristicParser (reglas), Analyzer
-  data/      Modelos, Store (JSON local), TaskOps (acciones reales)
-  listen/    NotisListenerService, ScreenshotWatcher
-  notify/    Canales, alarmas exactas, receivers, LiveProgress
-  ui/        Tema Gemini (aurora, bordes con brillo, cristal), pantallas
-  MainActivity, QuickConfirmActivity
-docs/widget/  Diseño del widget: especificación, vistas previas de los dos estilos y formas
+./gradlew installDebug        # instalar en el móvil conectado
+./gradlew testDebugUnitTest   # pruebas de fechas, frases reales y avisos del widget
 ```
-
-Los datos viven en `files/agenda.json`, dentro del almacenamiento privado de la app.

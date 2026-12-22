@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- "De un vistazo": línea transparente 4×1 (como la de Pixel). Se puede estirar a 2×2 o 4×2. -->
+<!-- "De un vistazo": línea transparente 4×1 (como la de Pixel). Si la estiras, pasa a ser una lista. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/brief_widget_description"
-    android:initialLayout="@layout/glance_default_loading_layout"
-    android:previewLayout="@layout/widget_brief_preview"
+    android:initialLayout="@layout/widget_preview"
+    android:previewLayout="@layout/widget_preview"
     android:minWidth="250dp"
     android:minHeight="40dp"
     android:minResizeWidth="110dp"
@@ -12,4 +12,4 @@
     android:targetCellHeight="1"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
-    android:updatePeriodMillis="3600000" />
+    android:updatePeriodMillis="0" />

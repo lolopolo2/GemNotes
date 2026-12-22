@@ -16,6 +16,8 @@ import com.appnotis.agenda.data.Task
 import com.appnotis.agenda.data.TaskOps
 import com.appnotis.agenda.notify.Nudge
 import com.appnotis.agenda.ui.components.TaskMotion
+import com.appnotis.agenda.weather.WeatherRepo
+import com.appnotis.agenda.widget.WidgetUpdater
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -63,6 +65,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun onForeground() {
         Nudge.used(ctx)
         viewModelScope.launch { NanoEngine.refresh() }
+        viewModelScope.launch { if (WeatherRepo.refresh(ctx)) WidgetUpdater.refresh(ctx) }
     }
 
     fun onBackground() {
@@ -155,8 +158,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Ajustes ----
     fun updateSettings(block: (Settings) -> Settings) = viewModelScope.launch {
+        val before = store.current.settings
         store.updateSettings(block)
         Nudge.schedule(ctx)
+        val s = store.current.settings
+        if (s.weather != before.weather || s.weatherLat != before.weatherLat || s.weatherLon != before.weatherLon) {
+            WeatherRepo.start(ctx)
+            WeatherRepo.refresh(ctx, olderThan = 0)
+            WidgetUpdater.refresh(ctx)
+        }
     }
 
     fun downloadNano() = viewModelScope.launch { NanoEngine.download() }

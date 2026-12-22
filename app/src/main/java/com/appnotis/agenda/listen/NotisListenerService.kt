@@ -9,34 +9,48 @@ import com.appnotis.agenda.AppNotisApp
 import com.appnotis.agenda.data.Settings
 import com.appnotis.agenda.widget.AlertDetector
 import com.appnotis.agenda.widget.OtpDetector
+import com.appnotis.agenda.widget.ParcelDetector
 import com.appnotis.agenda.widget.Signals
 
 /**
  * Alimenta el widget con lo que solo llega por notificación: códigos de verificación (correo y banco),
- * movimientos del banco y llamadas perdidas. De cualquier otra app (WhatsApp, Instagram…) no se mira ni
+ * movimientos del banco, llamadas perdidas y paquetes de tiendas y reparto. De cualquier otra app (WhatsApp, Instagram…) no se mira ni
  * el texto. Todo en memoria: nada se guarda ni sale del móvil.
  */
 class NotisListenerService : NotificationListenerService() {
 
-    private enum class Source { MAIL, SMS, BANK, PHONE }
+    private enum class Source { MAIL, SMS, BANK, PHONE, SHOP }
 
     private fun source(pkg: String, s: Settings): Source? = when {
         AlertDetector.isBank(pkg) -> Source.BANK
         AlertDetector.isDialer(pkg) -> Source.PHONE
         pkg in MAIL_APPS -> Source.MAIL
+        ParcelDetector.isShop(pkg) -> Source.SHOP.takeIf { s.parcels }
         pkg in SMS_APPS -> Source.SMS.takeIf { s.smsCodes }
         // En depuración, "adb shell cmd notification post" cuenta como un banco, para probar.
         pkg == "com.android.shell" && applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 -> Source.BANK
         else -> null
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification) {
+    /** Al conectarse (o al actualizar la app) recupera lo que aún está en la barra: llamadas, banco y paquetes. */
+    override fun onListenerConnected() {
+        runCatching { activeNotifications }.getOrNull()?.forEach { read(it, codes = false) }
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) = read(sbn, codes = true)
+
+    private fun read(sbn: StatusBarNotification, codes: Boolean) {
         val s = AppNotisApp.store.current.settings
         val from = source(sbn.packageName, s) ?: return
-        if (from != Source.PHONE && s.codesInWidget && findCode(sbn)) return
+        if (from == Source.SHOP) {
+            ParcelDetector.find(sbn.packageName, label(sbn.packageName) ?: "tu pedido", sbn.notification, sbn.postTime)
+                ?.takeIf { it.expiresAt > System.currentTimeMillis() }?.let { Signals.addAlert(applicationContext, it.copy(key = sbn.key)) }
+            return
+        }
+        if (codes && from != Source.PHONE && s.codesInWidget && findCode(sbn)) return
         if (s.alertsInWidget && (from == Source.BANK || from == Source.PHONE)) {
             AlertDetector.find(sbn.packageName, label(sbn.packageName), sbn.notification, sbn.postTime)
-                ?.let { Signals.addAlert(applicationContext, it.copy(key = sbn.key)) }
+                ?.takeIf { it.expiresAt > System.currentTimeMillis() }?.let { Signals.addAlert(applicationContext, it.copy(key = sbn.key)) }
         }
     }
 

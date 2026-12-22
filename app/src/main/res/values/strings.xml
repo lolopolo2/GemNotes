@@ -4,7 +4,7 @@
     <string name="share_label">Apuntar en Ango</string>
     <string name="listener_label">Ango · códigos y avisos del widget</string>
     <string name="brief_widget_label">De un vistazo</string>
-    <string name="brief_widget_description">Tu día en una línea, sin fondo: lo siguiente, lo pendiente, códigos y avisos</string>
+    <string name="brief_widget_description">Lo siguiente, lo pendiente, el tiempo, paquetes y códigos, con un botón para apuntar. Estíralo para verlo en lista</string>
     <string name="shortcut_voice">Dictar</string>
     <string name="shortcut_voice_long">Dictar un recordatorio</string>
     <string name="shortcut_write">Apuntar</string>

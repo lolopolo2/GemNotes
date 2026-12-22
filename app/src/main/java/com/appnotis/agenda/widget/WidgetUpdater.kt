@@ -2,16 +2,18 @@ package com.appnotis.agenda.widget
 
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.glance.appwidget.updateAll
 import com.appnotis.agenda.AppNotisApp
 import com.appnotis.agenda.calendar.CalendarRepo
 import com.appnotis.agenda.data.Task
 import com.appnotis.agenda.data.TaskOps
+import com.appnotis.agenda.weather.Forecast
+import com.appnotis.agenda.weather.WeatherRepo
 import com.appnotis.agenda.notify.Notifier
 import com.appnotis.agenda.notify.ReminderReceiver
 import com.appnotis.agenda.notify.ReminderScheduler
@@ -22,6 +24,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -33,12 +37,13 @@ import kotlinx.coroutines.withContext
 object WidgetUpdater {
     private const val TAG = "WidgetUpdater"
     private const val REQ = 7_800
+    private val lock = Mutex()
 
     @OptIn(FlowPreview::class)
     fun start(app: Context) {
         AppNotisApp.scope.launch {
             AppNotisApp.store.state
-                .map { s -> listOf(s.tasks, s.settings.alertsInWidget, s.settings.calendar) }
+                .map { s -> listOf(s.tasks, s.settings) }
                 .distinctUntilChanged()
                 .drop(1) // el estado inicial ya lo pinta el propio widget
                 .debounce(600)
@@ -51,20 +56,16 @@ object WidgetUpdater {
         scheduleNext(app)
     }
 
-    /** Redibuja solo un widget (al pasar de tarjeta). */
-    suspend fun updateBrief(ctx: Context, id: androidx.glance.GlanceId) {
-        runCatching { BriefWidget().update(ctx, id) }.onFailure { Log.w(TAG, "No pude pasar de tarjeta", it) }
-    }
-
-    suspend fun refresh(ctx: Context) {
-        val placed = runCatching { GlanceAppWidgetManager(ctx).getGlanceIds(BriefWidget::class.java).isNotEmpty() }.getOrDefault(false)
-        if (!placed) return
+    /** Redibuja el widget. Los refrescos seguidos se hacen de uno en uno. */
+    suspend fun refresh(ctx: Context) = lock.withLock {
+        val m = AppWidgetManager.getInstance(ctx)
+        val ids = m.getAppWidgetIds(ComponentName(ctx, BriefWidgetReceiver::class.java))
+        if (ids.isEmpty()) return@withLock
         // Recién arrancada la app, el calendario aún no se ha leído: se lee antes de pintar para no
         // enseñar un día sin sus eventos.
-        if (!CalendarRepo.loaded) CalendarRepo.refresh(ctx)
-        // Lo que depende de la hora («en 25 min») se recalcula en cada refresco.
-        Signals.version.value++
-        runCatching { BriefWidget().updateAll(ctx) }.onFailure { Log.w(TAG, "No pude actualizar el widget", it) }
+        if (!CalendarRepo.loaded) withContext(Dispatchers.IO) { CalendarRepo.refresh(ctx) }
+        runCatching { m.updateAppWidget(ids, WidgetRenderer(ctx, WidgetState.content(), WeatherRepo.forecast.value.takeIf { WeatherRepo.on(AppNotisApp.store.current.settings) }).build()) }
+            .onFailure { Log.w(TAG, "No pude actualizar el widget", it) }
         scheduleNext(ctx)
     }
 
@@ -100,8 +101,7 @@ class WidgetTickReceiver : BroadcastReceiver() {
 
 /**
  * Solo en builds de depuración (el receptor no se declara en release): fuerza estados para revisarlos.
- *   adb shell am broadcast -n com.appnotis.agenda/.widget.WidgetDebugReceiver --es mode CODE
- * mode: CODE | ALERT | NEXT | CLOSED | REAL
+ *   adb shell am broadcast -n com.appnotis.agenda/.widget.WidgetDebugReceiver --es show CODE
  */
 class WidgetDebugReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -132,8 +132,6 @@ class WidgetDebugReceiver : BroadcastReceiver() {
         // --ez nudge true: enseña ya el aviso de «cosas sin hacer» con lo que tengas pendiente.
         if (i.getBooleanExtra("nudge", false)) com.appnotis.agenda.data.Agenda.open(AppNotisApp.store.current.tasks)
             .takeIf { it.isNotEmpty() }?.let { Notifier.showNudge(ctx, it) }
-        if (i.hasExtra("briefPage")) { WidgetLayoutOverride.briefPage = i.getIntExtra("briefPage", -1).takeIf { it >= 0 }; Signals.version.value++ }
-        if (i.hasExtra("flipMs")) { WidgetLayoutOverride.flipMs = i.getIntExtra("flipMs", -1).takeIf { it > 0 }; Signals.version.value++ }
         if (i.hasExtra("torch")) withContext(Dispatchers.Main) { Torch.set(ctx, i.getBooleanExtra("torch", false)) }
         if (i.hasExtra("torchFake")) { Torch.debugOn = i.getBooleanExtra("torchFake", false); Signals.refresh(ctx) }
         if (i.hasExtra("battery")) { Battery.debugLevel = i.getIntExtra("battery", -1).takeIf { it >= 0 }; Battery.update(ctx) }
@@ -141,22 +139,23 @@ class WidgetDebugReceiver : BroadcastReceiver() {
             CalendarRepo.debugEvents = if (i.getBooleanExtra("seedCal", false)) CalendarRepo.sample() else null
             CalendarRepo.refresh(ctx)
         }
-        // --es gemi Thinking: deja a Gemi en un ánimo; --es gemi "" la suelta.
-        i.getStringExtra("gemi")?.let { n -> com.appnotis.agenda.ui.components.GemiLife.forced.value = com.appnotis.agenda.ui.components.Mood.entries.firstOrNull { it.name == n } }
-        if (i.getBooleanExtra("clearAlerts", false)) Signals.dismissAlert(ctx)
-        i.getStringExtra("ai")?.let { if (it.isEmpty()) Signals.aiEnd() else Signals.aiStart(it) }
-        when (val mode = i.getStringExtra("mode")) {
-            null -> Unit
-            "REAL" -> { WidgetPreview.forced = null; Signals.clearCode(ctx) }
-            "CODE" -> { WidgetPreview.forced = null; Signals.setCode(ctx, Signals.Code("482 913", "Para iniciar sesión", "Gmail", now - 10_000, now + 5 * 60_000)) }
-            else -> WidgetPreview.forced = WidgetModel.Mode.valueOf(mode)
+        // --es an Thinking: deja a An en un ánimo; --es an "" la suelta.
+        i.getStringExtra("an")?.let { n -> com.appnotis.agenda.ui.components.AnLife.forced.value = com.appnotis.agenda.ui.components.Mood.entries.firstOrNull { it.name == n } }
+        // --es show CODE|CALL|BANK|PARCEL|RAIN|REAL: mete una señal de ejemplo, como si acabara de llegar.
+        fun alert(k: Signals.Alert.Kind, label: String, title: String, ago: Int) =
+            Signals.addAlert(ctx, Signals.Alert(k, label, title, null, label, null, now - ago * 60_000L, now + 3_600_000L))
+        when (i.getStringExtra("show")) {
+            "CODE" -> Signals.setCode(ctx, Signals.Code("482 913", "Para iniciar sesión", "Gmail", now - 10_000, now + 5 * 60_000))
+            "CALL" -> alert(Signals.Alert.Kind.CALL, "Llamada perdida", "Mamá", 4)
+            "BANK" -> alert(Signals.Alert.Kind.BANK, "BBVA", "Cargo de 54,90 € en NETFLIX.COM", 12)
+            "PARCEL" -> alert(Signals.Alert.Kind.PARCEL, "Llega hoy", "Paquete de Amazon", 30)
+            "RAIN" -> WeatherRepo.forecast.value = Forecast(
+                now, 14, 2, true, (0..12).map { h -> Forecast.Hour(now - now % 3_600_000 + h * 3_600_000L, if (h in 4..6) 80 else 10, if (h in 4..6) 1.2 else 0.0, if (h in 4..6) 61 else 2) },
+                listOf(Forecast.Day(7, 16, 80, 61), Forecast.Day(5, 12, 20, 3)),
+            )
+            "REAL" -> { Signals.clearCode(ctx); Signals.dismissAlert(ctx) }
         }
         WidgetUpdater.refresh(ctx)
     }
 }
 
-/** Solo depuración: fija una tarjeta del carrusel o cambia cada cuánto pasa. */
-object WidgetLayoutOverride {
-    @Volatile var briefPage: Int? = null
-    @Volatile var flipMs: Int? = null
-}

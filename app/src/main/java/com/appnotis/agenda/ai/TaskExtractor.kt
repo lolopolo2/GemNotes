@@ -129,7 +129,7 @@ JSON:"""
     private class Raw(val title: String, val date: LocalDate?, val time: LocalTime?, val remind: Int, val location: String?)
 
     private suspend fun askNano(prompt: String): List<Raw>? {
-        val raw = NanoEngine.generate(prompt, what = "Entendiendo lo que has dicho…")
+        val raw = NanoEngine.generate(prompt)
         val start = raw.indexOf('{')
         val end = raw.lastIndexOf('}')
         if (start < 0 || end <= start) return null

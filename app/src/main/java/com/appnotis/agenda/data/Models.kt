@@ -103,6 +103,15 @@ data class Settings(
     val calendar: Boolean = false,
     /** Apuntar también en Google Calendar todo lo nuevo que tenga fecha. Necesita WRITE_CALENDAR. */
     val calendarAlways: Boolean = false,
+    /** Enseñar el tiempo en el widget. Usa internet: apagado hasta que lo activas y eliges tu zona. */
+    val weather: Boolean = false,
+    val weatherPlace: String? = null,
+    val weatherLat: Double? = null,
+    val weatherLon: Double? = null,
+    /** Enseñar en el widget los paquetes que dicen los avisos de tiendas y empresas de reparto. */
+    val parcels: Boolean = true,
+    /** Enseñar en el widget los cumpleaños y festivos de tu calendario. */
+    val celebrations: Boolean = true,
     /** En qué calendario se apunta (null = el principal de tu cuenta de Google). */
     val calendarId: Long? = null,
 )
