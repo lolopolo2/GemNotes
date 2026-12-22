@@ -1,11 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="8dp" android:paddingEnd="14dp">
-    <ImageView android:id="@+id/p_icon" android:layout_width="44dp" android:layout_height="48dp" android:paddingStart="11dp" android:paddingEnd="11dp" android:tint="@color/w_text" />
+    <ImageView android:id="@+id/p_icon" android:layout_width="44dp" android:layout_height="48dp" android:paddingStart="11dp" android:paddingEnd="11dp" />
     <LinearLayout android:id="@+id/p_body" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-        <TextView android:id="@+id/p_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end"
-            android:fontFamily="google-sans" android:textSize="16sp" android:textColor="@color/w_text" />
-        <TextView android:id="@+id/p_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end"
-            android:fontFamily="google-sans-text" android:textSize="12sp" android:textColor="@color/w_sub" />
+        <TextView android:id="@+id/p_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:fontFamily="google-sans" android:textSize="16sp" />
+        <TextView android:id="@+id/p_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:fontFamily="google-sans-text" android:textSize="12sp" />
     </LinearLayout>
 </LinearLayout>

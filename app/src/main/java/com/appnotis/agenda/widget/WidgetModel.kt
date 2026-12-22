@@ -91,7 +91,9 @@ data class WidgetModel(
                 state.tasks.filter { !it.done && it.dueAt != null && it.dueAt > now && !Fmt.isToday(it.dueAt) }.map { item(it, now) } +
                     tomorrowEvents.filter { !it.allDay }.map { eventItem(it, now) }
                 ).sortedBy { it.at }.take(3)
-            val ordered = timed + untimed + overdue + undated + upcoming
+            // Lo próximo delante: lo de hoy que se pasó hace más de una hora ya no tapa lo que viene.
+            val (passed, coming) = timed.partition { it.overdue && it.at!! < now - 60 * 60_000L }
+            val ordered = coming + passed + untimed + overdue + undated + upcoming
             val focus = ordered.firstOrNull()
             val nothingLeft = timed.isEmpty() && untimed.isEmpty() && overdue.isEmpty() && undated.isEmpty()
 

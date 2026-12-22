@@ -177,7 +177,7 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
     val turns by vm.turns.collectAsState()
     val voice by vm.voice.state.collectAsState()
 
-    var tab by remember { mutableStateOf(MainActivity.TAB_TODAY) }
+    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(MainActivity.TAB_TODAY) }
     var planesStart by remember { mutableStateOf(PlanesStart.NONE) }
     /** Con lo que empieza el texto de Planes («El viernes »), si vienes de un día de la agenda. */
     var planesSeed by remember { mutableStateOf("") }

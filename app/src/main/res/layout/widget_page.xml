@@ -1,14 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Una tarjeta: su icono (en una tarea, el círculo de «Hecho»), lo importante en grande y el detalle debajo. -->
+<!-- Una tarjeta: el icono (en una tarea, el círculo de «Hecho»), lo importante en grande y el detalle. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-    <ImageView android:id="@+id/p_icon" android:layout_width="40dp" android:layout_height="48dp" android:paddingStart="9dp" android:paddingEnd="9dp" android:tint="@color/brief_text" />
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical">
+    <ImageView android:id="@+id/p_icon" android:layout_width="38dp" android:layout_height="48dp" android:paddingStart="8dp" android:paddingEnd="8dp" />
     <LinearLayout android:id="@+id/p_body" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-        <TextView android:id="@+id/p_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
-            android:fontFamily="google-sans" android:textSize="21sp" android:textColor="@color/brief_text" android:shadowColor="#8C000000" android:shadowRadius="10" android:shadowDy="1" />
-        <TextView android:id="@+id/p_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:maxLines="1" android:ellipsize="end"
-            android:fontFamily="google-sans-text" android:textSize="13sp" android:textColor="@color/brief_label" android:shadowColor="#80000000" android:shadowRadius="8" android:shadowDy="1" />
+        <TextView android:id="@+id/p_date" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="google-sans-medium" android:textSize="12sp" android:visibility="gone" />
+        <TextView android:id="@+id/p_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="google-sans" android:textSize="22sp" />
+        <TextView android:id="@+id/p_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:fontFamily="google-sans-text" android:textSize="13sp" />
     </LinearLayout>
-    <ImageView android:id="@+id/p_next" android:layout_width="30dp" android:layout_height="48dp" android:paddingStart="7dp" android:paddingEnd="7dp"
-        android:src="@drawable/ic_w_next" android:tint="@color/brief_label" android:alpha="0.55" android:contentDescription="Siguiente" />
+    <ImageView android:id="@+id/p_next" android:layout_width="24dp" android:layout_height="48dp" android:paddingStart="4dp" android:paddingEnd="4dp" android:src="@drawable/ic_w_next" android:alpha="0.6" android:contentDescription="Siguiente" />
 </LinearLayout>

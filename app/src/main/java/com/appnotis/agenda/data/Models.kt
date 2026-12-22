@@ -99,6 +99,8 @@ data class Settings(
     val smsCodes: Boolean = false,
     /** Enseñar en el widget avisos importantes: llamadas perdidas, el banco, la linterna encendida, batería muy baja. */
     val alertsInWidget: Boolean = true,
+    /** Diseño del widget: "pildora", "an" u "hoja" (ver WidgetStyle). */
+    val widgetStyle: String = "pildora",
     /** Leer en local los eventos del calendario del móvil. Necesita READ_CALENDAR. */
     val calendar: Boolean = false,
     /** Apuntar también en Google Calendar todo lo nuevo que tenga fecha. Necesita WRITE_CALENDAR. */

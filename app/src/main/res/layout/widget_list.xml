@@ -1,22 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- El widget estirado: una tarjeta con todo lo que hay, una cosa por fila. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:background="@drawable/widget_card" android:clipToOutline="true" android:paddingTop="12dp">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="18dp" android:paddingEnd="12dp">
-        <FrameLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
-        <LinearLayout android:id="@+id/w_head" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" >
-            <TextView android:id="@+id/w_date" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1"
-                android:fontFamily="google-sans-medium" android:textSize="17sp" android:textColor="@color/w_text"  />
-            <ImageView android:id="@+id/w_wx" android:layout_width="17dp" android:layout_height="17dp" android:layout_marginStart="10dp" android:tint="@color/w_text" android:visibility="gone" />
-            <TextView android:id="@+id/w_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="4dp" android:maxLines="1"
-                android:fontFamily="google-sans-medium" android:textSize="17sp" android:textColor="@color/w_text"  android:visibility="gone" />
-            <TextView android:id="@+id/w_dots" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:maxLines="1"
-                android:textSize="7sp" android:letterSpacing="0.3" android:textColor="@color/w_text"  android:alpha="0.7" />
-        </LinearLayout>
-        </FrameLayout>
-        <ImageView android:id="@+id/w_button" android:layout_width="46dp" android:layout_height="46dp" android:padding="12dp"
-            android:background="@drawable/widget_button" android:src="@drawable/ic_w_plus" android:tint="@android:color/system_accent1_900" />
+<!-- El widget estirado, en cualquiera de los tres diseños: una cosa por fila. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/w_pill_list" android:clipToOutline="true" android:paddingTop="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="14dp">
+        <FrameLayout android:id="@+id/w_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        <TextView android:id="@+id/w_date" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp" android:maxLines="1" android:fontFamily="google-sans-medium" android:textSize="17sp" />
+        <ImageView android:id="@+id/w_button" android:layout_width="50dp" android:layout_height="50dp" android:padding="13dp" />
     </LinearLayout>
     <LinearLayout android:id="@+id/w_slot" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingTop="4dp" />
 </LinearLayout>

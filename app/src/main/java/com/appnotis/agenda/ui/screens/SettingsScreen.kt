@@ -51,6 +51,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.selected
+import com.appnotis.agenda.R
 import com.appnotis.agenda.ai.NanoEngine
 import com.appnotis.agenda.data.AppState
 import com.appnotis.agenda.data.Settings
@@ -63,6 +65,7 @@ import androidx.compose.material.icons.outlined.Event
 import com.appnotis.agenda.calendar.CalendarRepo
 import com.appnotis.agenda.calendar.CalendarWriter
 import com.appnotis.agenda.weather.WeatherRepo
+import com.appnotis.agenda.widget.WidgetStyle
 import kotlinx.coroutines.launch
 
 @Composable
@@ -201,8 +204,9 @@ fun SettingsScreen(
             val extras = listOfNotNull("tiempo".takeIf { s.weather }, "códigos".takeIf { s.codesInWidget }, "banco".takeIf { s.alertsInWidget }, "paquetes".takeIf { s.parcels })
             Group(
                 "widget", open, toggle, Icons.Outlined.Widgets, Nx.Violet, "Widget",
-                if (extras.isEmpty()) "Solo tu día" else "Tu día, " + extras.joinToString(", "),
+                WidgetStyle.of(s.widgetStyle).label + if (extras.isEmpty()) "" else " · " + extras.joinToString(", "),
             ) {
+                item { WidgetStylePicker(WidgetStyle.of(s.widgetStyle)) { st -> onSettings { it.copy(widgetStyle = st.key) } } }
                 item { WeatherSettings(s, onSettings) }
                 item {
                     ToggleRow("Paquetes", s.parcels) { v -> onSettings { it.copy(parcels = v) } }
@@ -482,5 +486,64 @@ private fun WeatherSettings(s: Settings, onSettings: ((Settings) -> Settings) ->
             Text(p.name, color = Nx.Text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { use(p) }.padding(horizontal = 8.dp, vertical = 13.dp))
         }
         problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
+    }
+}
+
+/** Los tres diseños del widget en miniatura, con sus colores de verdad. Tocar uno lo cambia al momento. */
+@Composable
+private fun WidgetStylePicker(selected: WidgetStyle, onSelect: (WidgetStyle) -> Unit) {
+    Text("Diseño", color = Nx.Text, style = MaterialTheme.typography.bodyLarge)
+    Text("Los colores salen de tu fondo de pantalla. Cambia al momento en la pantalla de inicio.", color = Nx.TextDim, style = MaterialTheme.typography.bodySmall)
+    WidgetStyle.entries.forEach { st ->
+        val on = st == selected
+        val shape = RoundedCornerShape(22.dp)
+        Column(
+            Modifier.padding(top = 10.dp).fillMaxWidth().clip(shape)
+                .border(if (on) 2.dp else 1.dp, if (on) MaterialTheme.colorScheme.primary else Nx.RimTop, shape)
+                .semantics { this.selected = on }
+                .clickable(role = androidx.compose.ui.semantics.Role.RadioButton) { onSelect(st) }.padding(12.dp),
+        ) {
+            WidgetMini(st)
+            Row(Modifier.padding(top = 10.dp, start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(st.label, style = MaterialTheme.typography.titleSmall, color = Nx.Text, modifier = Modifier.weight(1f))
+                if (on) Icon(Icons.Outlined.Check, "Elegido", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun WidgetMini(st: WidgetStyle) {
+    @Composable fun c(id: Int) = androidx.compose.ui.res.colorResource(id)
+    @Composable fun pic(id: Int, tint: Int, size: Int) = Icon(androidx.compose.ui.res.painterResource(id), null, tint = c(tint), modifier = Modifier.size(size.dp))
+    @Composable fun Words(m: Modifier) = Column(m) {
+        Text("19:00  Comprar pan", color = c(st.text), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text("En 25 min y 2 más", color = c(st.sub), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+    }
+    Row(Modifier.fillMaxWidth().height(62.dp), verticalAlignment = Alignment.CenterVertically) {
+        when (st) {
+            WidgetStyle.PILL -> Row(Modifier.fillMaxWidth().height(62.dp).clip(CircleShape).background(c(R.color.w_pill)).padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(c(R.color.w_pill_icon)), contentAlignment = Alignment.Center) { pic(R.drawable.ic_w_circle, R.color.w_pill_text, 19) }
+                Words(Modifier.weight(1f).padding(start = 11.dp))
+                Box(Modifier.size(40.dp).clip(CircleShape).background(c(R.color.w_pill_btn)), contentAlignment = Alignment.Center) { pic(R.drawable.ic_w_plus, R.color.w_pill_on, 19) }
+            }
+            WidgetStyle.AN -> {
+                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.an_look), null, Modifier.size(58.dp))
+                Row(Modifier.padding(start = 6.dp).weight(1f).height(56.dp).clip(RoundedCornerShape(18.dp)).background(c(R.color.w_bubble)).padding(start = 14.dp, end = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Words(Modifier.weight(1f))
+                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(13.dp)).background(c(R.color.w_bubble_btn)), contentAlignment = Alignment.Center) { pic(R.drawable.ic_w_plus, R.color.w_bubble_on, 18) }
+                }
+            }
+            WidgetStyle.LEAF -> {
+                Column(Modifier.size(48.dp, 58.dp).clip(RoundedCornerShape(14.dp)).background(c(R.color.w_leaf)), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.fillMaxWidth().height(17.dp).background(c(R.color.w_band)))
+                    Text("22", color = c(R.color.w_leaf_text), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 5.dp))
+                }
+                Row(Modifier.padding(start = 7.dp).weight(1f).height(58.dp).clip(RoundedCornerShape(17.dp)).background(c(R.color.w_side)).padding(start = 14.dp, end = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Words(Modifier.weight(1f))
+                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(13.dp)).background(c(R.color.w_side_btn)), contentAlignment = Alignment.Center) { pic(R.drawable.ic_w_plus, R.color.w_side_on, 18) }
+                }
+            }
+        }
     }
 }

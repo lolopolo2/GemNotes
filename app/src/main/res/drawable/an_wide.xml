@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An en el widget: ha llegado algo para ya. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="84dp" android:height="84dp" android:viewportWidth="100" android:viewportHeight="100">
+    <group android:pivotX="50" android:pivotY="50" android:rotation="0">
+        <path android:pathData="M50,7C50,20.330 79.670,50 93,50C79.670,50 50,79.670 50,93C50,79.670 20.330,50 7,50C20.330,50 50,20.330 50,7z" android:strokeWidth="9" android:strokeLineJoin="round">
+            <aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="20" android:startY="15" android:endX="80" android:endY="85" android:startColor="@android:color/system_accent1_200" android:endColor="@android:color/system_accent3_200" /></aapt:attr>
+            <aapt:attr name="android:strokeColor"><gradient android:type="linear" android:startX="20" android:startY="15" android:endX="80" android:endY="85" android:startColor="@android:color/system_accent1_200" android:endColor="@android:color/system_accent3_200" /></aapt:attr>
+        </path>
+        <path android:fillColor="#FF1B1A2B" android:pathData="M34.9,50.0a7.1,12.1 0,1 0,14.2 0a7.1,12.1 0,1 0,-14.2 0z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M37.3,44.9a2.9,2.9 0,1 0,5.9 0a2.9,2.9 0,1 0,-5.9 0z" />
+        <path android:fillColor="#FF1B1A2B" android:pathData="M58.9,50.0a7.1,12.1 0,1 0,14.2 0a7.1,12.1 0,1 0,-14.2 0z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M61.3,44.9a2.9,2.9 0,1 0,5.9 0a2.9,2.9 0,1 0,-5.9 0z" />
+    </group>
+</vector>

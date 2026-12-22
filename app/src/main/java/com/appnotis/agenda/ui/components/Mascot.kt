@@ -543,7 +543,7 @@ fun An(
     val cs = MaterialTheme.colorScheme
     // En tema oscuro el color principal ya es claro; en el claro se aclara un poco para que los ojos se vean.
     val colors = if (cs.primary.luminance() > 0.4f) listOf(cs.primary, cs.tertiary)
-    else listOf(lerp(cs.primary, cs.primaryContainer, 0.3f), lerp(cs.tertiary, cs.tertiaryContainer, 0.3f))
+    else listOf(lerp(cs.primary, cs.primaryContainer, 0.62f), lerp(cs.tertiary, cs.tertiaryContainer, 0.62f))
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val rig = remember { Rig() }

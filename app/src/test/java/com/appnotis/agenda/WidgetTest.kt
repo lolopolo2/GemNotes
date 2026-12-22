@@ -93,25 +93,25 @@ class WidgetTest {
             ),
             forecast = sky(2, 4),
         )
-        assertEquals(listOf("19:00   Comprar pan", "Lluvia hacia las 16:00", "Mandarle un audio a Marta", "Pagar la luz", "Renovar el pasaporte"), c.cards.map { it.title })
-        assertEquals("Lo siguiente y 3 más", c.cards[0].sub)
+        assertEquals(listOf("19:00   Comprar pan", "Lluvia hacia las 16:00", "Mandarle un audio a Marta", "Pagar la luz", "Renovar el pasaporte"), c.cards.map { listOfNotNull(it.time, it.title).joinToString("   ") })
+        assertEquals("Lo siguiente", c.cards[0].sub); assertEquals(3, c.cards[0].more)
         assertEquals(listOf("b", null, "c", "a", "d"), c.cards.map { it.task })
         assertEquals(WidgetButton.ADD, c.button)
     }
 
     @Test fun elCodigoVaSolo() {
         val c = show(listOf(Task(title = "Comprar pan", dueAt = at(19))), code = Signals.Code("482 913", "", "Gmail", noon, noon + 300_000))
-        assertEquals(listOf("482 913", "19:00   Comprar pan"), c.cards.map { it.title }); assertEquals(WidgetButton.COPY, c.button); assertTrue(c.solo)
+        assertEquals(listOf("482 913", "19:00   Comprar pan"), c.cards.map { listOfNotNull(it.time, it.title).joinToString("   ") }); assertEquals(WidgetButton.COPY, c.button); assertTrue(c.solo)
     }
 
     @Test fun sinNada() {
         assertEquals("Nada para hoy", show(emptyList()).cards.single().title)
         val c = show(listOf(Task(title = "Pan", dueAt = at(9), done = true, doneAt = noon), Task(id = "m", title = "Dentista", dueAt = at(17, 1))))
-        assertEquals(listOf("Todo listo por hoy", "17:00   Dentista"), c.cards.map { it.title }); assertEquals("Mañana", c.cards[1].sub)
+        assertEquals(listOf("Todo listo por hoy", "17:00   Dentista"), c.cards.map { listOfNotNull(it.time, it.title).joinToString("   ") }); assertEquals("Mañana", c.cards[1].sub)
     }
 
     @Test fun paqueteDetrasDeLaTarea() {
         val p = Signals.Alert(Signals.Alert.Kind.PARCEL, "Llega hoy", "Paquete de Amazon", null, "Amazon", null, noon, noon + hour)
-        assertEquals(listOf("19:00   Comprar pan", "Paquete de Amazon"), show(listOf(Task(title = "Comprar pan", dueAt = at(19))), parcels = listOf(p)).cards.map { it.title })
+        assertEquals(listOf("19:00   Comprar pan", "Paquete de Amazon"), show(listOf(Task(title = "Comprar pan", dueAt = at(19))), parcels = listOf(p)).cards.map { listOfNotNull(it.time, it.title).joinToString("   ") })
     }
 }

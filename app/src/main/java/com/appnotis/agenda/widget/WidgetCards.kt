@@ -21,6 +21,10 @@ data class Card(
     val icon: Int, val title: String, val sub: String?, val tap: Tap,
     /** Si es una tarea, su id: el icono es el círculo de «Hecho». */
     val task: String? = null,
+    /** La hora, aparte: en una fila va debajo, para que lo importante quepa en grande. */
+    val time: String? = null,
+    /** Cuántas cosas más hay detrás. */
+    val more: Int = 0,
 )
 
 /** El botón de la derecha: apuntar, salvo que haya algo más urgente que hacer con un toque. */
@@ -48,12 +52,12 @@ fun widgetContent(
     }
     m.code?.let { c ->
         val until = com.appnotis.agenda.data.Fmt.time(c.expiresAt)
-        out.add(0, Card(R.drawable.ic_w_star, c.code, if (copied) "Copiado" else "Código de ${c.app}, hasta las $until", Tap.Copy))
+        out.add(0, Card(R.drawable.ic_w_star, c.code, if (copied) "Copiado" else "${c.app}, hasta las $until", Tap.Copy))
         button = WidgetButton.COPY
     }
     undo?.let { out += Card(R.drawable.ic_w_check, it.title, "Hecho. Toca para deshacer", Tap.Undo(it.id)) }
-    m.alerts.filter { it.kind != Signals.Alert.Kind.TORCH }.forEach { a ->
-        out += when (a.kind) {
+    val alerts = m.alerts.filter { it.kind != Signals.Alert.Kind.TORCH }.map { a ->
+        when (a.kind) {
             Signals.Alert.Kind.BATTERY -> Card(R.drawable.ic_w_battery, a.label, a.detail, Tap.Saver)
             Signals.Alert.Kind.CALL -> Card(R.drawable.ic_w_call_missed, a.title, "${a.label}, ${ago(a.at, now)}", if (a.pkg != null) Tap.App(a.pkg) else Tap.Phone)
             else -> Card(R.drawable.ic_w_bank, a.title, "${a.label}, ${ago(a.at, now)}", Tap.App(a.pkg))
@@ -65,10 +69,13 @@ fun widgetContent(
     val rainCard = rain?.let { Card(if (it.snow) R.drawable.ic_wx_snow else R.drawable.ic_wx_rain, it.title, it.detail, Tap.Today) }
 
     if (todo.isEmpty()) {
+        out += alerts
         rainCard?.let { out += it }
         out += Card(R.drawable.ic_w_star, if (m.allDoneToday) "Todo listo por hoy" else "Nada para hoy", if (m.allDoneToday) "${m.done} de ${m.total} hechas" else "Toca + para apuntar algo", Tap.Today)
     } else {
+        // Lo más próximo, siempre lo primero y en grande; los avisos, justo detrás.
         out += card(todo.first(), first = true, more = todo.size - 1, soon = m.level == WidgetModel.Level.SOON, note = m.context)
+        out += alerts
         rainCard?.let { out += it }
     }
     today.forEach { e -> out += celebration(e, "Hoy") }
@@ -76,15 +83,15 @@ fun widgetContent(
     todo.drop(1).forEach { out += card(it, first = false, more = 0, soon = false, note = null) }
     tomorrow.forEach { e -> out += celebration(e, "Mañana") }
     // Lo de mañana cuando ya no queda nada, o por la noche.
-    if (todo.isEmpty() || hour >= 20) m.tomorrow.filter { t -> out.none { it.title.endsWith(t.title) } }.take(2).forEach {
-        out += Card(if (it.isEvent) R.drawable.ic_w_event else R.drawable.ic_w_circle, line(it), "Mañana" + (it.location?.let { l -> " · $l" } ?: ""), it.eventId?.let(Tap::Event) ?: Tap.Today, it.id.takeIf { _ -> !it.isEvent })
+    if (todo.isEmpty() || hour >= 20) m.tomorrow.filter { t -> out.none { it.title == t.title } }.take(2).forEach {
+        out += Card(if (it.isEvent) R.drawable.ic_w_event else R.drawable.ic_w_circle, it.title, "Mañana" + (it.location?.let { l -> " · $l" } ?: ""), it.eventId?.let(Tap::Event) ?: Tap.Today, it.id.takeIf { _ -> !it.isEvent }, hour(it))
     }
     if (hour >= 20 && forecast?.fresh(now) == true) forecast.tomorrow()?.let { out += Card(wxIcon(forecast.days[1].code, true), it.replaceFirstChar { c -> c.uppercase() }, "Mañana", Tap.Today) }
     return WidgetContent(out.take(MAX), button, solo = button != WidgetButton.ADD)
 }
 
 /** La hora delante, salvo si es de otro día que ya pasó: ahí solo estorba. */
-private fun line(i: WidgetModel.Item) = listOfNotNull(i.time.takeUnless { i.overdue && i.day != null }, i.title).joinToString("   ")
+private fun hour(i: WidgetModel.Item) = i.time.takeUnless { i.overdue && i.day != null }
 
 private fun card(i: WidgetModel.Item, first: Boolean, more: Int, soon: Boolean, note: String?): Card {
     val state = when {
@@ -99,11 +106,11 @@ private fun card(i: WidgetModel.Item, first: Boolean, more: Int, soon: Boolean, 
     val extra = note ?: i.location
     return Card(
         icon = if (i.isEvent) R.drawable.ic_w_event else R.drawable.ic_w_circle,
-        title = line(i),
-        sub = listOfNotNull(state, extra, if (extra == null && more > 0) "y $more más" else null)
-            .let { p -> if (extra == null) p.joinToString(" ") else p.joinToString(" · ") },
+        title = i.title,
+        sub = listOfNotNull(state, extra).joinToString(" · "),
         tap = i.eventId?.let(Tap::Event) ?: Tap.Today,
         task = i.id.takeIf { !i.isEvent },
+        time = hour(i), more = more,
     )
 }
 

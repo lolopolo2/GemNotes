@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La hojita: día de la semana, número y temperatura. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_leaf" android:layout_width="68dp" android:layout_height="82dp" android:orientation="vertical" android:gravity="center_horizontal" android:background="@drawable/w_leaf_bg">
+    <TextView android:id="@+id/w_week" android:layout_width="match_parent" android:layout_height="24dp" android:gravity="center" android:background="@drawable/w_band_bg" android:maxLines="1" android:includeFontPadding="false" android:fontFamily="google-sans-medium" android:textSize="11.5sp" android:textColor="@color/w_band_text" />
+    <TextView android:id="@+id/w_day" android:layout_width="wrap_content" android:layout_height="0dp" android:layout_weight="1" android:gravity="center" android:includeFontPadding="false" android:fontFamily="google-sans" android:textSize="29sp" android:textColor="@color/w_leaf_text" />
+    <LinearLayout android:id="@+id/w_wx_row" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="-4dp" android:layout_marginBottom="6dp" android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone">
+        <ImageView android:id="@+id/w_wx" android:layout_width="14dp" android:layout_height="14dp" android:tint="@color/w_leaf_sub" />
+        <TextView android:id="@+id/w_temp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="3dp" android:includeFontPadding="false" android:fontFamily="google-sans-medium" android:textSize="12sp" android:textColor="@color/w_leaf_sub" />
+    </LinearLayout>
+</LinearLayout>

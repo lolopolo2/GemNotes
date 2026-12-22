@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An en la cabecera del widget estirado. -->
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_an" android:layout_width="62dp" android:layout_height="62dp" android:contentDescription="An" />
