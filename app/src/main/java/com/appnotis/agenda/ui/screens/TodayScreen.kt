@@ -1,16 +1,22 @@
 package com.appnotis.agenda.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,303 +29,498 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Event
-import androidx.compose.runtime.collectAsState
+import androidx.compose.material.icons.outlined.EventRepeat
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.appnotis.agenda.ai.TaskDraft
+import com.appnotis.agenda.calendar.CalendarRepo
+import com.appnotis.agenda.data.Agenda
 import com.appnotis.agenda.data.AppState
 import com.appnotis.agenda.data.Fmt
-import com.appnotis.agenda.data.Origin
+import com.appnotis.agenda.data.Repeat
 import com.appnotis.agenda.data.Task
-import com.appnotis.agenda.data.Agenda
-import com.appnotis.agenda.ui.components.sparkleBurst
+import com.appnotis.agenda.ui.Tweak
+import com.appnotis.agenda.ui.components.AngoTitle
+import com.appnotis.agenda.ui.components.DrawnCheck
+import com.appnotis.agenda.ui.components.Gemi
 import com.appnotis.agenda.ui.components.GlassCard
-import com.appnotis.agenda.ui.components.Pill
-import com.appnotis.agenda.ui.components.ProgressRing
+import com.appnotis.agenda.ui.components.Mood
 import com.appnotis.agenda.ui.components.Sparkle
-import com.appnotis.agenda.ui.components.softShadow
-import com.appnotis.agenda.ui.components.pressScale
 import com.appnotis.agenda.ui.components.enterUp
+import com.appnotis.agenda.ui.components.pressScale
+import com.appnotis.agenda.ui.components.softShadow
+import com.appnotis.agenda.ui.components.sparkleBurst
 import com.appnotis.agenda.ui.components.taskMotion
 import com.appnotis.agenda.ui.theme.Nx
+import kotlinx.coroutines.delay
+import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 
+/** Un hueco de la línea del día: una tarea, un evento o la próxima vez de algo que se repite. */
+private class Slot(val at: Long, val task: Task? = null, val event: CalendarRepo.Event? = null, val ghost: Boolean = false) {
+    val key = when {
+        event != null -> "ev-${event.id}-${event.begin}"
+        ghost -> "re-${task!!.id}"
+        else -> task!!.id
+    }
+}
+
+/**
+ * Hoy, con aspecto de agenda: Gemi te cuenta cómo va el día, el calendario (semana o mes) y debajo el
+ * día elegido, por horas, con tus tareas y los eventos de Google Calendar. En el día de hoy salen además
+ * lo atrasado, lo que no tiene fecha y lo que viene.
+ */
 @Composable
 fun TodayScreen(
     state: AppState,
     contentPadding: PaddingValues,
     onToggle: (Task) -> Unit,
     onEdit: (Task) -> Unit,
-    onAdd: () -> Unit,
-    setupNeeded: Boolean = false,
-    onSetup: () -> Unit = {},
+    onTweak: (String, Tweak) -> Unit,
+    /** Abre Planes para apuntar algo en ese día. */
+    onAdd: (LocalDate) -> Unit,
+    setupNeeded: Boolean,
+    onSetup: () -> Unit,
 ) {
-    val zone = ZoneId.systemDefault()
-    val today = LocalDate.now(zone)
-    val todayTasks = Agenda.today(state.tasks)
-    val pendingToday = todayTasks.filter { !it.done }
-    val doneToday = todayTasks.count { it.done }
-    val next = pendingToday.firstOrNull()
+    val ctx = LocalContext.current
+    // La hora, minuto a minuto: mueve la línea de «ahora» y cambia de día a medianoche.
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) { value = System.currentTimeMillis(); delay(60_000 - value % 60_000 + 50) }
+    }
+    val today = Fmt.date(now)
+    var picked by remember { mutableStateOf<LocalDate?>(null) }
+    val day = picked ?: today
+    var expanded by remember { mutableStateOf(false) }
+    var month by remember { mutableStateOf(YearMonth.from(today)) }
 
-    // Eventos del calendario (solo si lo activaste en Ajustes): lo que queda de hoy y lo de mañana.
-    val allEvents by com.appnotis.agenda.calendar.CalendarRepo.events.collectAsState()
-    val events = com.appnotis.agenda.calendar.CalendarRepo.unclaimed(allEvents, state.tasks)
-    val nowMs = System.currentTimeMillis()
-    val calToday = events.filter { it.date == today && (it.allDay || it.end > nowMs) }
-    val calTomorrow = events.filter { it.date == today.plusDays(1) }
-    val tomorrow = state.tasks.filter { !it.done && it.dueAt != null && Fmt.date(it.dueAt) == today.plusDays(1) }.sortedBy { it.dueAt }
-    val later = state.tasks.filter { !it.done && it.dueAt != null && Fmt.date(it.dueAt).isAfter(today.plusDays(1)) }.sortedBy { it.dueAt }
+    // Los eventos del mes que se ve (con una semana de margen) y los de los próximos días.
+    val calendarVersion by CalendarRepo.version.collectAsState()
+    val events by produceState(emptyList<CalendarRepo.Event>(), month, calendarVersion, state.settings.calendar) {
+        value = CalendarRepo.between(ctx, month.atDay(1).minusDays(7), month.atEndOfMonth().plusDays(7))
+    }
+    val soon by produceState(emptyList<CalendarRepo.Event>(), today, calendarVersion, state.settings.calendar) {
+        value = CalendarRepo.between(ctx, today, today.plusDays(7))
+    }
+    val byDay = remember(events, state.tasks) { CalendarRepo.unclaimed(events, state.tasks).groupBy { it.date } }
+
     val overdue = Agenda.overdue(state.tasks)
     val undated = Agenda.undated(state.tasks)
-    val doneOther = state.tasks.filter { it.done && it !in todayTasks }.sortedByDescending { it.doneAt ?: 0 }.take(20)
+    val dayTasks = Agenda.onDay(state.tasks, day)
+    val repeats = Agenda.repeatsOn(state.tasks, day)
+    val dayEvents = byDay[day].orEmpty()
+    val timed = (
+        dayTasks.filter { !it.noTime && it.dueAt != null }.map { Slot(it.dueAt!!, it) } +
+            repeats.filter { !it.noTime }.map { Slot(at(day, it), it, ghost = true) } +
+            dayEvents.filter { !it.allDay }.map { Slot(it.begin, event = it) }
+        ).sortedBy { it.at }
+    val loose = dayTasks.filter { it.noTime || it.dueAt == null }.sortedBy { it.done }
+    val looseRepeats = repeats.filter { it.noTime }
+    val allDay = dayEvents.filter { it.allDay }
+    val done = state.tasks.filter { it.done && !Fmt.isToday(it.dueAt) && !(it.dueAt == null && Fmt.isToday(it.doneAt)) }.sortedByDescending { it.doneAt ?: 0 }.take(20)
     var showDone by remember { mutableStateOf(false) }
+    var allLate by remember { mutableStateOf(false) }
 
-    LazyColumn(
-        contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-
-    ) {
-        item {
-            // Cabecera: «Ango» y debajo la hora en vivo y la fecha.
-            val clock by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
-                while (true) {
-                    value = System.currentTimeMillis()
-                    kotlinx.coroutines.delay(60_000 - value % 60_000 + 50)
-                }
-            }
-            Column(Modifier.padding(top = 14.dp, bottom = 8.dp)) {
-                com.appnotis.agenda.ui.components.AngoTitle()
-                Spacer(Modifier.height(6.dp))
-                Row(Modifier.enterUp(0), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(Nx.Card)
-                            .border(1.dp, Nx.RimTop, RoundedCornerShape(50))
-                            .padding(horizontal = 12.dp, vertical = 5.dp),
-                    ) {
-                        androidx.compose.animation.AnimatedContent(
-                            Fmt.time(clock),
-                            transitionSpec = {
-                                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300)) +
-                                    androidx.compose.animation.slideInVertically { it / 2 })
-                                    .togetherWith(androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)) +
-                                        androidx.compose.animation.slideOutVertically { -it / 2 })
-                            },
-                            label = "clock",
-                        ) { t -> Text(t, style = MaterialTheme.typography.titleSmall, color = Nx.Text, fontWeight = FontWeight.SemiBold) }
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Text(Fmt.longDate(), style = MaterialTheme.typography.bodyMedium, color = Nx.TextDim)
-                }
-            }
+    val cs = MaterialTheme.colorScheme
+    val green = Nx.Green
+    val marks: (LocalDate) -> List<Color> = { d ->
+        val t = Agenda.onDay(state.tasks, d)
+        buildList {
+            if (t.any { !it.done }) add(if (d < today) cs.error else cs.primary)
+            // Lo de cada día no se marca: llenaría el mes de puntos sin decir nada.
+            else if (Agenda.repeatsOn(state.tasks, d).any { it.repeat != Repeat.DAILY && it.repeat != Repeat.WEEKDAYS }) add(cs.primary.copy(alpha = 0.45f))
+            else if (t.isNotEmpty()) add(green)
+            byDay[d].orEmpty().map { e -> e.color?.let { Color(it) } ?: cs.tertiary }.distinct().take(2).forEach { add(it) }
         }
-        item {
-            GlassCard(Modifier.enterUp(1), highlighted = pendingToday.isNotEmpty(), tint = Nx.Blue, corner = 26.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Al abrir, el anillo se llena desde cero; luego sigue cada cambio con suavidad.
-                    val target = if (todayTasks.isEmpty()) 0f else doneToday / todayTasks.size.toFloat()
-                    val ring = remember { androidx.compose.animation.core.Animatable(0f) }
-                    androidx.compose.runtime.LaunchedEffect(target) {
-                        ring.animateTo(target, androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)))
-                    }
-                    val allDone = todayTasks.isNotEmpty() && pendingToday.isEmpty()
-                    // Sin nada para hoy, en vez del anillo vacío está Gemi (y de noche, dormida).
-                    if (todayTasks.isEmpty()) {
-                        val h = java.time.LocalTime.now().hour
-                        com.appnotis.agenda.ui.components.Gemi(
-                            size = 56.dp,
-                            mood = if (h >= 23 || h < 7) com.appnotis.agenda.ui.components.Mood.Sleep else com.appnotis.agenda.ui.components.Mood.Idle,
-                        )
-                    } else
-                    // Al terminar la última tarea del día, un estallido de destellos sale del anillo.
-                    ProgressRing(ring.value, Modifier.sparkleBurst(if (allDone) todayTasks.size else null), size = 56.dp) {
-                        // En el centro: lo que queda (el número sube o baja al cambiar) o un check que se dibuja.
-                        androidx.compose.animation.AnimatedContent(
-                            if (allDone) -1 else if (todayTasks.isEmpty()) -2 else pendingToday.size,
-                            transitionSpec = {
-                                val up = targetState < initialState
-                                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, 80)) +
-                                    androidx.compose.animation.slideInVertically(spring(dampingRatio = 0.7f, stiffness = 400f)) { if (up) it / 2 else -it / 2})
-                                    .togetherWith(androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) +
-                                        androidx.compose.animation.slideOutVertically { if (up) -it / 2 else it / 2 })
-                            },
-                            label = "ringCenter",
-                        ) { n ->
-                            when (n) {
-                                -1 -> com.appnotis.agenda.ui.components.DrawnCheck(size = 26.dp, color = MaterialTheme.colorScheme.primary, stroke = 3.dp, delayMs = 500)
-                                -2 -> Sparkle(size = 22.dp)
-                                else -> Text("$n", style = MaterialTheme.typography.titleLarge, color = Nx.Text)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            when {
-                                todayTasks.isEmpty() -> "Día despejado"
-                                pendingToday.isEmpty() -> "¡Todo hecho por hoy!"
-                                pendingToday.size == 1 -> "Hoy te queda 1 tarea"
-                                else -> "Hoy tienes ${pendingToday.size} tareas"
-                            },
-                            style = MaterialTheme.typography.titleMedium, color = Nx.Text,
-                        )
-                        Text(
-                            when {
-                                next != null -> "Siguiente: ${next.title}${Fmt.due(next, false)?.let { " · $it" } ?: ""}"
-                                todayTasks.isEmpty() && calToday.isNotEmpty() -> calToday.first().let { e -> "En tu calendario: ${e.title}" + if (e.allDay) "" else " · ${Fmt.time(e.begin)}" }
-                                todayTasks.isEmpty() -> "Toca Planes para apuntar algo"
-                                else -> "$doneToday de ${todayTasks.size} completadas"
-                            },
-                            style = MaterialTheme.typography.bodySmall, color = Nx.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
+    }
 
-        if (setupNeeded) item {
-            GlassCard(Modifier.fillMaxWidth().enterUp(2).clickable(onClick = onSetup), tint = Nx.Amber, corner = 20.dp, padding = 14.dp) {
+    LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item(key = "head") { Head(state.tasks, soon, now, today) }
+        if (setupNeeded) item(key = "setup") {
+            GlassCard(Modifier.fillMaxWidth().clickable(onClick = onSetup), tint = Nx.Amber, corner = 20.dp, padding = 14.dp) {
                 Text("Termina de configurar Ango", style = MaterialTheme.typography.titleSmall, color = Nx.Text)
                 Text("Faltan permisos para poder avisarte a tiempo. Toca para revisarlos.", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
             }
         }
-        if (calToday.isNotEmpty() || calTomorrow.isNotEmpty()) {
-            item { SectionHeader("En tu calendario") }
-            items(calToday + calTomorrow, key = { "cal-${it.id}-${it.begin}" }) { EventRow(it, tomorrow = it.date != today, modifier = Modifier.animateItem()) }
+        item(key = "calendar") {
+            CalendarCard(
+                today, day, expanded, marks,
+                onSelect = { picked = it.takeIf { d -> d != today } },
+                onExpand = { expanded = it }, onMonth = { month = it },
+                modifier = Modifier.enterUp(2),
+            )
         }
-        if (overdue.isNotEmpty()) {
-            item { SectionHeader("Atrasadas", Nx.Pink) }
-            items(overdue, key = { it.id }) { TaskRow(it, false, onToggle, onEdit, showDay = true, modifier = Modifier.animateItem(placementSpec = TaskPlacement)) }
+
+        if (day == today && overdue.isNotEmpty()) {
+            section("overdue", "Atrasado", Tone.LATE, if (overdue.size > 1) "Pasar todo a hoy" else null) { overdue.forEach { onTweak(it.id, Tweak.TODAY) } }
+            // Con muchas atrasadas, las primeras: que no escondan el día.
+            val few = overdue.size <= 4 || allLate
+            items(if (few) overdue else overdue.take(3), key = { it.id }) { t ->
+                TaskRow(t, false, onToggle, onEdit, Fmt.day(t.dueAt!!), Modifier.move(this), onMove = { onTweak(t.id, it) })
+            }
+            if (!few) item(key = "more-late") {
+                TextButton(onClick = { allLate = true }, modifier = Modifier.animateItem()) { Text("Ver ${overdue.size - 3} más") }
+            }
         }
-        if (todayTasks.isNotEmpty()) {
-            item { SectionHeader("Hoy") }
-            items(todayTasks, key = { it.id }) { TaskRow(it, it.id == next?.id, onToggle, onEdit, modifier = Modifier.animateItem(placementSpec = TaskPlacement)) }
+
+        val nothing = timed.isEmpty() && loose.isEmpty() && looseRepeats.isEmpty() && allDay.isEmpty()
+        if (nothing) item(key = "empty-$day") {
+            Empty(day, today, alone = overdue.isEmpty() && undated.isEmpty(), Modifier.animateItem()) { onAdd(day) }
         }
-        if (tomorrow.isNotEmpty()) {
-            item { SectionHeader("Mañana") }
-            items(tomorrow, key = { it.id }) { TaskRow(it, false, onToggle, onEdit, modifier = Modifier.animateItem(placementSpec = TaskPlacement)) }
-        }
-        if (later.isNotEmpty()) {
-            item { SectionHeader("Próximamente") }
-            items(later, key = { it.id }) { TaskRow(it, false, onToggle, onEdit, showDay = true, modifier = Modifier.animateItem(placementSpec = TaskPlacement)) }
-        }
-        if (undated.isNotEmpty()) {
-            item { SectionHeader("Sin fecha") }
-            items(undated, key = { it.id }) { TaskRow(it, false, onToggle, onEdit, modifier = Modifier.animateItem(placementSpec = TaskPlacement)) }
-        }
-        if (doneOther.isNotEmpty()) {
-            item {
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { showDone = !showDone }.padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("COMPLETADAS (${doneOther.size})", style = MaterialTheme.typography.labelSmall, color = Nx.TextFaint, modifier = Modifier.weight(1f))
-                    // La flecha gira (no cambia de golpe) al abrir y cerrar.
-                    val turn by animateFloatAsState(if (showDone) 180f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "chev")
-                    Icon(Icons.Outlined.ExpandMore, if (showDone) "Ocultar completadas" else "Ver completadas", tint = Nx.TextFaint, modifier = Modifier.graphicsLayer { rotationZ = turn })
+        if (allDay.isNotEmpty() || timed.isNotEmpty()) section("day", if (day == today) "Tu día" else Fmt.longDate(day))
+        items(allDay, key = { "all-${it.id}-${it.date}" }) { EventRow(it, now, Modifier.move(this)) }
+        // La línea de «ahora» va entre lo que ya ha pasado y lo que falta.
+        val line = if (day == today) timed.indexOfFirst { it.at > now }.let { if (it < 0) timed.size else it } else -1
+        val next = timed.firstOrNull { it.task != null && !it.task.done && it.at > now && day == today }
+        timed.forEachIndexed { i, s ->
+            if (i == line) item(key = "now") { NowLine(now, Modifier.move(this)) }
+            item(key = s.key) {
+                Hour(Fmt.time(s.at), Modifier.move(this)) {
+                    when {
+                        s.event != null -> EventRow(s.event, now)
+                        s.ghost -> RepeatRow(s.task!!, onEdit)
+                        else -> TaskRow(s.task!!, s === next, onToggle, onEdit, null)
+                    }
                 }
             }
-            if (showDone) items(doneOther, key = { it.id }) { TaskRow(it, false, onToggle, onEdit, showDay = true, modifier = Modifier.animateItem(placementSpec = TaskPlacement)) }
         }
-        if (state.tasks.isEmpty()) {
-            item { EmptyHint(onAdd) }
+        if (line == timed.size && timed.isNotEmpty()) item(key = "now") { NowLine(now, Modifier.move(this)) }
+
+        if (loose.isNotEmpty() || looseRepeats.isNotEmpty()) {
+            val alone = allDay.isEmpty() && timed.isEmpty()
+            section("loose", if (day == today) "Hoy, sin hora" else if (alone) Fmt.longDate(day) else "Sin hora")
+            items(loose, key = { it.id }) { TaskRow(it, false, onToggle, onEdit, null, Modifier.move(this)) }
+            items(looseRepeats, key = { "re-${it.id}" }) { RepeatRow(it, onEdit, Modifier.move(this)) }
+        }
+
+        if (day > today && !nothing) item(key = "add-$day") {
+            TextButton(onClick = { onAdd(day) }, modifier = Modifier.animateItem()) { Text("Apuntar en ese día") }
+        }
+
+        if (day == today) {
+            if (undated.isNotEmpty()) {
+                section("undated", "Sin fecha")
+                items(undated, key = { it.id }) { TaskRow(it, false, onToggle, onEdit, null, Modifier.move(this)) }
+            }
+            val coming = coming(state.tasks, soon, today)
+            if (coming.isNotEmpty()) {
+                section("coming", "Lo que viene")
+                item(key = "coming-card") { Coming(coming, Modifier.animateItem()) { picked = it } }
+            }
+            if (done.isNotEmpty()) {
+                item(key = "done-head") {
+                    Row(
+                        Modifier.fillMaxWidth().animateItem().clip(RoundedCornerShape(12.dp)).clickable { showDone = !showDone }.padding(horizontal = 4.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Completadas (${done.size})", style = MaterialTheme.typography.titleSmall, color = Nx.TextDim, modifier = Modifier.weight(1f))
+                        val turn by animateFloatAsState(if (showDone) 180f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "chev")
+                        Icon(Icons.Outlined.ExpandMore, if (showDone) "Ocultar" else "Ver", tint = Nx.TextFaint, modifier = Modifier.graphicsLayer { rotationZ = turn })
+                    }
+                }
+                if (showDone) items(done, key = { it.id }) { TaskRow(it, false, onToggle, onEdit, Fmt.due(it, true), Modifier.move(this)) }
+            }
         }
     }
 }
 
-/** Cuando una tarea entra o sale, las demás se recolocan con un muelle suave. */
-private val TaskPlacement = spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.85f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)
-
-@Composable
-private fun SectionHeader(text: String, color: Color = Nx.TextFaint) {
-    Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = color, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
+/** La hora a la que toca ese día una tarea que se repite. */
+private fun at(day: LocalDate, t: Task): Long {
+    val zone = ZoneId.systemDefault()
+    return day.atTime(Instant.ofEpochMilli(t.dueAt!!).atZone(zone).toLocalTime()).atZone(zone).toInstant().toEpochMilli()
 }
 
-/** Un evento del calendario: solo se ve (tocarlo lo abre en tu app de calendario). */
+/** Cuando algo entra, sale o cambia de sitio, lo demás se recoloca con un muelle suave. */
+private fun Modifier.move(scope: androidx.compose.foundation.lazy.LazyItemScope): Modifier =
+    with(scope) { this@move.animateItem(placementSpec = spring<IntOffset>(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) }
+
+private enum class Tone { NORMAL, LATE }
+
+private fun LazyListScope.section(key: String, title: String, tone: Tone = Tone.NORMAL, action: String? = null, onAction: () -> Unit = {}) = item(key = "s-$key") {
+    Row(Modifier.fillMaxWidth().animateItem().padding(top = 8.dp, start = 4.dp).height(if (action != null) 40.dp else 28.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f),
+            color = if (tone == Tone.LATE) MaterialTheme.colorScheme.error else Nx.TextDim,
+        )
+        if (action != null) TextButton(onClick = onAction) { Text(action) }
+    }
+}
+
+// ---------------------------------------------------------------- cabecera
+
+/** Nombre, fecha y Gemi, que en su bocadillo te dice cómo va el día. */
 @Composable
-private fun EventRow(e: com.appnotis.agenda.calendar.CalendarRepo.Event, tomorrow: Boolean, modifier: Modifier = Modifier) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+private fun Head(tasks: List<Task>, events: List<CalendarRepo.Event>, now: Long, today: LocalDate) {
+    val mine = Agenda.today(tasks)
+    val left = mine.filter { !it.done }
+    val late = Agenda.overdue(tasks)
+    val allDone = mine.isNotEmpty() && left.isEmpty()
+    val hour = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).hour
+    val asleep = hour >= 23 || hour < 7
+
+    // Lo siguiente con hora, sea tarea o evento.
+    val next = (
+        left.filter { !it.noTime && it.dueAt!! > now }.map { it.dueAt!! to it.title } +
+            CalendarRepo.unclaimed(events, tasks).filter { it.date == today && !it.allDay && it.begin > now }.map { it.begin to it.title }
+        ).minByOrNull { it.first }
+    val title = when {
+        allDone -> "¡Todo hecho por hoy!"
+        left.size == 1 -> "Hoy te queda 1 cosa"
+        left.isNotEmpty() -> "Hoy te quedan ${left.size} cosas"
+        late.size == 1 -> "Tienes 1 cosa atrasada"
+        late.isNotEmpty() -> "Tienes ${late.size} cosas atrasadas"
+        next != null -> "Hoy tienes un plan"
+        else -> "Día despejado"
+    }
+    val sub = when {
+        next != null -> "Lo siguiente: ${next.second}, a las ${Fmt.time(next.first)}"
+        allDone -> "Has hecho ${if (mine.size == 1) "lo que tenías" else "las ${mine.size}"}. A descansar"
+        left.isNotEmpty() -> left.first().title + if (left.size > 1) " y ${left.size - 1} más" else ""
+        late.isNotEmpty() -> "¿La pasamos a hoy?".takeIf { late.size == 1 } ?: "¿Las pasamos a hoy?"
+        asleep -> "Buenas noches"
+        else -> "Nada a la vista. Disfrútalo"
+    }
+
+    Column(Modifier.padding(top = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                AngoTitle()
+                Text(Fmt.longDate(today), style = MaterialTheme.typography.bodyLarge, color = Nx.TextDim, modifier = Modifier.enterUp(0))
+            }
+            Gemi(
+                Modifier.sparkleBurst(if (allDone) mine.size else null), size = 92.dp,
+                mood = when { allDone -> Mood.Happy; asleep -> Mood.Sleep; else -> Mood.Idle },
+            )
+        }
+        // El bocadillo, con su pico hacia Gemi.
+        val density = LocalDensity.current
+        val tail = with(density) { 10.dp.toPx() }
+        val radius = with(density) { 22.dp.toPx() }
+        val fromRight = with(density) { 46.dp.toPx() }
+        val shape = remember(density) {
+            GenericShape { size, _ ->
+                // Unidos de verdad (si solo se solapan, queda una rayita entre el pico y el bocadillo).
+                val body = Path().apply { addRoundRect(RoundRect(Rect(0f, tail, size.width, size.height), CornerRadius(radius))) }
+                val x = size.width - fromRight
+                val beak = Path().apply {
+                    moveTo(x - tail, tail * 1.6f); quadraticTo(x - tail * 0.1f, tail * 0.7f, x + tail * 0.35f, 0f)
+                    quadraticTo(x + tail * 0.45f, tail * 0.7f, x + tail, tail * 1.6f); close()
+                }
+                op(body, beak, PathOperation.Union)
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth().enterUp(1).softShadow(shape).clip(shape).background(MaterialTheme.colorScheme.primaryContainer)
+                .padding(start = 18.dp, end = 18.dp, top = 24.dp, bottom = 14.dp),
+        ) {
+            val on = MaterialTheme.colorScheme.onPrimaryContainer
+            AnimatedContent(title to sub, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(140)) }, label = "gemi") { (a, b) ->
+                Column {
+                    Text(a, style = MaterialTheme.typography.titleLarge, color = on)
+                    Text(b, style = MaterialTheme.typography.bodyMedium, color = on.copy(alpha = 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (mine.size > 1) {
+                // Al abrir se llena desde cero; luego sigue cada cambio con suavidad.
+                val target = (mine.size - left.size) / mine.size.toFloat()
+                val bar = remember { Animatable(0f) }
+                LaunchedEffect(target) { bar.animateTo(target, tween(900, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))) }
+                val fill = MaterialTheme.colorScheme.primary
+                Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.weight(1f).height(8.dp).clip(CircleShape).background(on.copy(alpha = 0.14f))
+                            .drawBehind { drawRoundRect(fill, size = size.copy(width = size.width * bar.value), cornerRadius = CornerRadius(size.height / 2)) },
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text("${mine.size - left.size} de ${mine.size}", style = MaterialTheme.typography.labelMedium, color = on)
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- el día
+
+/** Una fila de la línea del día: la hora a la izquierda y lo que toca a la derecha. */
+@Composable
+private fun Hour(time: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Row(modifier.fillMaxWidth()) {
+        Text(time, style = MaterialTheme.typography.labelMedium, color = Nx.TextDim, modifier = Modifier.width(48.dp).padding(start = 4.dp, top = 15.dp))
+        Box(Modifier.weight(1f)) { content() }
+    }
+}
+
+/** Dónde estás ahora mismo en el día. */
+@Composable
+private fun NowLine(now: Long, modifier: Modifier = Modifier) {
+    val c = MaterialTheme.colorScheme.error
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(Fmt.time(now), style = MaterialTheme.typography.labelMedium, color = c, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(48.dp).padding(start = 4.dp))
+        Box(Modifier.size(9.dp).clip(CircleShape).background(c))
+        Box(Modifier.weight(1f).height(2.dp).background(c))
+    }
+}
+
+/** Un evento del calendario (tocarlo lo abre en tu app de calendario). Los que ya han pasado, apagados. */
+@Composable
+private fun EventRow(e: CalendarRepo.Event, now: Long, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val press = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(20.dp)
+    val running = !e.allDay && now in e.begin until e.end
+    val past = !e.allDay && e.end <= now
+    val color = e.color?.let { Color(it) } ?: Nx.Blue
     Row(
-        modifier
-            .fillMaxWidth()
-            .pressScale(press, 0.97f)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Nx.Card)
-            .clickable(press, androidx.compose.material3.ripple()) { runCatching { ctx.startActivity(com.appnotis.agenda.calendar.CalendarRepo.openIntent(e.id)) } }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier.fillMaxWidth().pressScale(press, 0.97f).graphicsLayer { alpha = if (past) 0.55f else 1f }
+            .clip(shape).background(androidx.compose.ui.graphics.lerp(Nx.Card, color, if (running) 0.22f else 0.10f))
+            .clickable(press, androidx.compose.material3.ripple(), onClickLabel = "Abrir en el calendario") { runCatching { ctx.startActivity(CalendarRepo.openIntent(e.id)) } }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(4.dp).height(36.dp).clip(RoundedCornerShape(2.dp)).background(e.color?.let { Color(it) } ?: Nx.Blue))
+        Box(Modifier.width(4.dp).height(34.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(e.title, style = MaterialTheme.typography.bodyLarge, color = Nx.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(e.title, style = MaterialTheme.typography.titleSmall, color = Nx.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
-                listOfNotNull(if (tomorrow) "Mañana" else null, if (e.allDay) "Todo el día" else "${Fmt.time(e.begin)} – ${Fmt.time(e.end)}", e.location).joinToString(" · "),
+                listOfNotNull(if (e.allDay) "Todo el día" else if (running) "Ahora, hasta las ${Fmt.time(e.end)}" else "Hasta las ${Fmt.time(e.end)}", e.location).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = Nx.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.width(8.dp))
-        Icon(Icons.Outlined.Event, "Abrir en el calendario", tint = Nx.TextFaint, modifier = Modifier.size(18.dp))
+        Icon(Icons.Outlined.Event, "Google Calendar", tint = Nx.TextFaint, modifier = Modifier.size(18.dp))
     }
 }
 
+/** La próxima vez de una tarea que se repite: solo para verla en su día (aún no se puede marcar). */
 @Composable
-private fun EmptyHint(onAdd: () -> Unit) {
-    GlassCard(Modifier.fillMaxWidth().padding(top = 8.dp).clickable(onClick = onAdd)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            com.appnotis.agenda.ui.components.Gemi(size = 60.dp)
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text("Dile a Ango qué no quieres olvidar", style = MaterialTheme.typography.titleSmall, color = Nx.Text)
+private fun RepeatRow(t: Task, onEdit: (Task) -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        modifier.fillMaxWidth().clip(shape).border(1.dp, Nx.RimTop, shape).clickable { onEdit(t) }.padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Repeat, null, tint = Nx.TextFaint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(t.title, style = MaterialTheme.typography.titleSmall, color = Nx.TextDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(t.repeat!!.label, style = MaterialTheme.typography.bodySmall, color = Nx.TextFaint)
+        }
+    }
+}
+
+/** Un día sin nada: Gemi (si no está ya sola arriba) y un botón para apuntar algo justo en ese día. */
+@Composable
+private fun Empty(day: LocalDate, today: LocalDate, alone: Boolean, modifier: Modifier, onAdd: () -> Unit) {
+    if (day == today && !alone) return
+    Column(modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            if (day == today) "No tienes nada para hoy" else if (day < today) "Ese día no quedó nada apuntado" else "Nada para el ${Fmt.longDate(day).replaceFirstChar { it.lowercase() }}",
+            style = MaterialTheme.typography.bodyLarge, color = Nx.TextDim, textAlign = TextAlign.Center,
+        )
+        if (day >= today) {
+            Spacer(Modifier.height(10.dp))
+            GradientButton(if (day == today) "Apuntar algo" else "Apuntar en ese día", onClick = onAdd)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- lo que viene
+
+private class Coming(val id: String, val day: LocalDate, val time: String?, val title: String, val color: Color?)
+
+/** Lo primero de los próximos siete días (sin contar hoy), tareas y eventos juntos. */
+private fun coming(tasks: List<Task>, events: List<CalendarRepo.Event>, today: LocalDate): List<Coming> =
+    (1L..7L).flatMap { n ->
+        val d = today.plusDays(n)
+        val t = Agenda.onDay(tasks, d).filter { !it.done }.map { (if (it.noTime) Long.MAX_VALUE else it.dueAt!!) to Coming(it.id, d, if (it.noTime) null else Fmt.time(it.dueAt!!), it.title, null) }
+        val e = CalendarRepo.unclaimed(events, tasks).filter { it.date == d }.map { (if (it.allDay) 0L else it.begin) to Coming("${it.id}-${it.begin}", d, if (it.allDay) null else Fmt.time(it.begin), it.title, it.color?.let(::Color)) }
+        (t + e).sortedBy { it.first }.map { it.second }
+        // Lo que dura varios días sale solo una vez.
+    }.distinctBy { it.id }.take(6)
+
+@Composable
+private fun Coming(list: List<Coming>, modifier: Modifier, onDay: (LocalDate) -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Column(modifier.fillMaxWidth().softShadow(shape, 3.dp).clip(shape).background(Nx.Card).border(1.dp, Nx.RimTop, shape).padding(vertical = 6.dp)) {
+        list.forEachIndexed { i, c ->
+            // El día solo se escribe la primera vez.
+            val first = i == 0 || list[i - 1].day != c.day
+            Row(Modifier.fillMaxWidth().clickable { onDay(c.day) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "“Recuérdame ponerme a estudiar a partir de las 2 y comprar pan a las 7”",
-                    style = MaterialTheme.typography.bodySmall, color = Nx.TextDim,
+                    if (first) Fmt.day(Fmt.endOfDay(c.day)) else "", style = MaterialTheme.typography.labelLarge, color = Nx.SoftBlue,
+                    maxLines = 1, modifier = Modifier.width(84.dp),
                 )
+                Box(Modifier.size(7.dp).clip(CircleShape).background(c.color ?: MaterialTheme.colorScheme.primary))
+                Spacer(Modifier.width(10.dp))
+                Text(c.title, style = MaterialTheme.typography.bodyMedium, color = Nx.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                c.time?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = Nx.TextDim, modifier = Modifier.padding(start = 8.dp)) }
             }
         }
     }
 }
 
+// ---------------------------------------------------------------- tareas
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TaskRow(task: Task, isNext: Boolean, onToggle: (Task) -> Unit, onEdit: (Task) -> Unit, showDay: Boolean = false, modifier: Modifier = Modifier) {
+fun TaskRow(
+    task: Task, isNext: Boolean, onToggle: (Task) -> Unit, onEdit: (Task) -> Unit,
+    /** Lo que sale a la derecha (el día o la hora), si hace falta. */
+    chip: String?,
+    modifier: Modifier = Modifier,
+    /** Con esto sale un botón para pasarla a otro momento sin abrirla. */
+    onMove: ((Tweak) -> Unit)? = null,
+) {
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val toggle = {
         haptics.performHapticFeedback(if (task.done) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn)
@@ -340,7 +541,7 @@ fun TaskRow(task: Task, isNext: Boolean, onToggle: (Task) -> Unit, onEdit: (Task
             .background(bg)
             .border(1.dp, if (isNext) Color.Transparent else Nx.RimTop, shape)
             .combinedClickable(interactionSource = press, indication = androidx.compose.material3.ripple(), onClick = { onEdit(task) }, onLongClick = toggle)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(start = 14.dp, end = if (onMove != null) 4.dp else 14.dp, top = if (onMove != null) 5.dp else 12.dp, bottom = if (onMove != null) 5.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CheckCircle(task.done, toggle)
@@ -363,17 +564,11 @@ fun TaskRow(task: Task, isNext: Boolean, onToggle: (Task) -> Unit, onEdit: (Task
             ).joinToString(" · ")
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = Nx.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Fmt.due(task, showDay)?.let {
+        chip?.let {
             Spacer(Modifier.width(8.dp))
-            Pill(color = if (isNext) Nx.SoftBlue else Nx.Ink, filled = isNext) {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (isNext) Nx.OnAccent else Nx.TextDim,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
+            Text(it, style = MaterialTheme.typography.labelMedium, color = if (onMove != null) MaterialTheme.colorScheme.error else Nx.TextDim)
         }
+        if (onMove != null) MoveMenu(onMove)
     }
 }
 
@@ -475,4 +670,18 @@ fun TaskEditSheet(task: Task, onDismiss: () -> Unit, onSave: (Task, Boolean) -> 
 @Composable
 fun GradientButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Button(onClick = onClick, enabled = enabled, modifier = modifier) { Text(text, fontWeight = FontWeight.SemiBold) }
+}
+
+/** «Pasar a…»: mueve algo atrasado a otro momento con dos toques. */
+@Composable
+private fun MoveMenu(onMove: (Tweak) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.Outlined.EventRepeat, "Pasar a otro momento", tint = Nx.TextDim, modifier = Modifier.size(22.dp)) }
+        DropdownMenu(open, { open = false }, shape = RoundedCornerShape(18.dp)) {
+            listOf(Tweak.TODAY, Tweak.LATER, Tweak.TONIGHT, Tweak.TOMORROW, Tweak.NO_DATE).forEach { w ->
+                DropdownMenuItem(text = { Text(w.label) }, onClick = { open = false; onMove(w) })
+            }
+        }
+    }
 }

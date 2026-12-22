@@ -87,9 +87,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -129,6 +131,7 @@ fun PlanesScreen(
     /** Lo que ocupa la barra de menús de abajo (sin contar la zona de gestos). */
     navHeight: androidx.compose.ui.unit.Dp,
     start: PlanesStart,
+    seed: String,
     onStarted: () -> Unit,
     onSay: (String) -> Unit,
     onMic: () -> Unit,
@@ -137,7 +140,9 @@ fun PlanesScreen(
     onEdit: (Task) -> Unit,
     onSaveAnyway: (PlanTurn) -> Unit,
 ) {
-    var text by rememberSaveable { mutableStateOf("") }
+    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+    // El cursor siempre al final, para seguir escribiendo.
+    fun fill(s: String) { text = TextFieldValue(s, TextRange(s.length)) }
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
@@ -150,16 +155,22 @@ fun PlanesScreen(
     LaunchedEffect(start) {
         when (start) {
             PlanesStart.NONE -> return@LaunchedEffect
-            PlanesStart.WRITE -> runCatching { focus.requestFocus() }
+            PlanesStart.WRITE -> {
+                if (seed.isNotEmpty()) fill(seed)
+                // Cuando la pestaña ha terminado de entrar: antes, Android no saca el teclado.
+                kotlinx.coroutines.delay(320)
+                runCatching { focus.requestFocus() }
+                keyboard?.show()
+            }
             PlanesStart.SPEAK -> onMic()
         }
         onStarted()
     }
 
     fun send() {
-        if (text.isBlank()) return
-        onSay(text)
-        text = ""
+        if (text.text.isBlank()) return
+        onSay(text.text)
+        text = TextFieldValue("")
         keyboard?.hide()
         focusManager.clearFocus()
     }
@@ -180,7 +191,7 @@ fun PlanesScreen(
             item(key = "head") {
                 Text("Planes", style = MaterialTheme.typography.displaySmall, color = Nx.Text, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
             }
-            if (turns.isEmpty()) item(key = "empty") { Welcome(small = typing) { text = it; runCatching { focus.requestFocus() } } }
+            if (turns.isEmpty()) item(key = "empty") { Welcome(small = typing) { fill(it); runCatching { focus.requestFocus() } } }
             items(turns, key = { it.id }) { t ->
                 TurnView(t, tasks, last = t.id == turns.last().id, onUndo, onTweak, onEdit, onSaveAnyway)
             }
@@ -408,10 +419,10 @@ private fun blob(c: Offset, r: Float, phase: Float, amp: Float, waves: Int) = Pa
 }
 
 @Composable
-private fun InputRow(text: String, onText: (String) -> Unit, focus: FocusRequester, onSend: () -> Unit) {
+private fun InputRow(text: TextFieldValue, onText: (TextFieldValue) -> Unit, focus: FocusRequester, onSend: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(28.dp)
-    val ready = text.isNotBlank()
+    val ready = text.text.isNotBlank()
     // El botón se enciende cuando hay algo que enviar.
     val bg by animateColorAsState(if (ready) cs.primary else cs.surfaceContainerHigh, spring(stiffness = 500f), label = "sendBg")
     val fg by animateColorAsState(if (ready) cs.onPrimary else Nx.TextFaint, label = "sendFg")

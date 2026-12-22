@@ -2,10 +2,6 @@ package com.appnotis.agenda.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -33,12 +29,14 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -69,9 +67,21 @@ fun Gemi(modifier: Modifier = Modifier, size: Dp = 64.dp, mood: Mood = Mood.Idle
     val pop = remember { Animatable(0f) }
     LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 220f)) }
 
-    val t = rememberInfiniteTransition(label = "gemi")
-    val float by t.animateFloat(0f, 1f, infiniteRepeatable(tween(if (shown == Mood.Sleep) 4200 else 2800, easing = LinearEasing)), label = "float")
-    val loop by t.animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart), label = "loop")
+    // Batería: al aparecer (o si la tocas) se mueve un rato y luego descansa; cada tanto da señales de
+    // vida con una sola vuelta. En reposo no pide fotogramas. Las vueltas empiezan y acaban en la misma pose.
+    val floatAnim = remember { Animatable(0f) }
+    val loopAnim = remember { Animatable(0f) }
+    LaunchedEffect(shown) {
+        val lap = if (shown == Mood.Sleep) 4200 else 2800
+        suspend fun laps(n: Int) = coroutineScope {
+            launch { repeat(n) { floatAnim.snapTo(0f); floatAnim.animateTo(1f, tween(lap, easing = LinearEasing)) } }
+            launch { repeat(n) { loopAnim.snapTo(0f); loopAnim.animateTo(1f, tween(lap, easing = LinearEasing)) } }
+        }
+        laps(3)
+        while (true) { delay(Random.nextLong(20_000, 35_000)); laps(1) }
+    }
+    val float = floatAnim.value
+    val loop = loopAnim.value
 
     // Parpadeo a ratos (no en fila) y mirada que se va a un lado y vuelve.
     val blink = remember { Animatable(1f) }
@@ -79,10 +89,10 @@ fun Gemi(modifier: Modifier = Modifier, size: Dp = 64.dp, mood: Mood = Mood.Idle
     LaunchedEffect(shown) {
         if (shown != Mood.Idle && shown != Mood.Happy) return@LaunchedEffect
         while (true) {
-            delay(Random.nextLong(2200, 4800))
+            delay(Random.nextLong(3_000, 6_500))
             blink.animateTo(0.08f, tween(70)); blink.animateTo(1f, tween(110))
             if (Random.nextFloat() < 0.25f) { delay(140); blink.animateTo(0.08f, tween(60)); blink.animateTo(1f, tween(100)) }
-            if (Random.nextFloat() < 0.5f) look.animateTo(listOf(-1f, 0f, 1f).random(), spring(dampingRatio = 0.7f, stiffness = 120f))
+            if (Random.nextFloat() < 0.5f) look.animateTo(listOf(-1f, 0f, 1f).random(), tween(240))
         }
     }
     // Aplastarse y saltar al tocarla.
@@ -93,6 +103,7 @@ fun Gemi(modifier: Modifier = Modifier, size: Dp = 64.dp, mood: Mood = Mood.Idle
     Canvas(
         modifier
             .size(size)
+            .graphicsLayer { } // en su propia capa: al moverse no obliga a redibujar lo de alrededor
             .clearAndSetSemantics { }
             .clickable(src, indication = null) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)

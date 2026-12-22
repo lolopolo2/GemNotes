@@ -197,7 +197,7 @@ fun SettingsScreen(
             val extras = listOfNotNull("códigos".takeIf { s.codesInWidget }, "banco y llamadas".takeIf { s.alertsInWidget })
             Group(
                 "widget", open, toggle, Icons.Outlined.Widgets, Nx.Violet, "Widget",
-                if (extras.isEmpty()) "Solo tu día" else "Tu día, " + extras.joinToString(" y "),
+                if (extras.isEmpty()) "Solo tu día" else "Tu día, " + extras.joinToString(", "),
             ) {
                 item {
                     ToggleRow("Códigos de verificación", s.codesInWidget) { v -> onSettings { it.copy(codesInWidget = v) } }

@@ -17,16 +17,18 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 
 /**
- * Eventos de hoy y mañana del calendario del móvil (Google Calendar y cualquier otro que tengas).
- * Solo lectura y en local: se leen con el permiso READ_CALENDAR si lo activas en Ajustes, se
- * guardan en memoria y no se cambian ni se envían a ningún sitio.
+ * Eventos del calendario del móvil (Google Calendar y cualquier otro que tengas).
+ * Se leen en local con el permiso READ_CALENDAR si lo activas en Ajustes, se
+ * guardan en memoria y no se envían a ningún sitio. Escribir es cosa de [CalendarWriter].
  */
 object CalendarRepo {
     private const val TAG = "CalendarRepo"
@@ -84,6 +86,7 @@ object CalendarRepo {
         pending = AppNotisApp.scope.launch {
             delay(wait)
             refresh(app)
+            version.value++
         }
     }
 
@@ -92,7 +95,7 @@ object CalendarRepo {
         private set
 
     fun refresh(ctx: Context) {
-        val list = debugEvents ?: if (enabled(ctx)) load(ctx) else emptyList()
+        val list = debugEvents ?: if (enabled(ctx)) LocalDate.now().let { load(ctx, it, it.plusDays(1)) } else emptyList()
         loaded = true
         if (list != _events.value) {
             _events.value = list
@@ -100,12 +103,19 @@ object CalendarRepo {
         }
     }
 
-    private fun load(ctx: Context): List<Event> = runCatching {
+    /** Sube cada vez que cambia algo en el calendario del móvil: la agenda lo mira para releer los días que enseña. */
+    val version = MutableStateFlow(0)
+
+    /** Los eventos entre dos días (incluidos), por hora. Vacío si está apagado o sin permiso. */
+    suspend fun between(ctx: Context, first: LocalDate, last: LocalDate): List<Event> = withContext(Dispatchers.IO) {
+        debugEvents?.filter { it.date in first..last } ?: if (enabled(ctx)) load(ctx, first, last) else emptyList()
+    }
+
+    private fun load(ctx: Context, first: LocalDate, last: LocalDate): List<Event> = runCatching {
         val zone = ZoneId.systemDefault()
-        val today = LocalDate.now(zone)
         // Un día de margen por cada lado para los eventos de todo el día (van en UTC).
-        val from = today.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val to = today.plusDays(3).atStartOfDay(zone).toInstant().toEpochMilli()
+        val from = first.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val to = last.plusDays(2).atStartOfDay(zone).toInstant().toEpochMilli()
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
             ContentUris.appendId(it, from); ContentUris.appendId(it, to)
         }.build()
@@ -125,18 +135,25 @@ object CalendarRepo {
                 val allDay = c.getInt(4) == 1
                 val begin = c.getLong(2)
                 val date = Instant.ofEpochMilli(begin).atZone(if (allDay) ZoneOffset.UTC else zone).toLocalDate()
-                if (date != today && date != today.plusDays(1)) continue
-                out += Event(
+                val end = c.getLong(3)
+                val event = Event(
                     id = c.getLong(0),
                     title = c.getString(1)?.trim()?.ifEmpty { null } ?: "(Sin título)",
-                    begin = begin, end = c.getLong(3), allDay = allDay,
+                    begin = begin, end = end, allDay = allDay,
                     location = c.getString(5)?.trim()?.ifEmpty { null },
                     date = date,
                     color = if (c.isNull(6)) null else c.getInt(6),
                 )
+                if (date in first..last) out += event
+                // Los que duran varios días (vacaciones, un viaje) salen en cada uno, como algo de todo el día.
+                val until = Instant.ofEpochMilli(end - 1).atZone(if (allDay) ZoneOffset.UTC else zone).toLocalDate()
+                if (until > date && (allDay || end - begin >= 86_400_000L)) {
+                    var d = maxOf(date.plusDays(1), first)
+                    while (d <= minOf(until, last)) { out += event.copy(date = d, allDay = true); d = d.plusDays(1) }
+                }
             }
         }
-        out.distinctBy { it.id to it.begin }
+        out.distinctBy { Triple(it.id, it.begin, it.date) }
     }.onFailure { Log.w(TAG, "No pude leer el calendario", it) }.getOrDefault(emptyList())
 
     /** Abre el evento en la app de calendario. */

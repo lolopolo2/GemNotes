@@ -39,7 +39,7 @@ data class PlanTurn(
 
 /** Retoques rápidos de lo recién apuntado, sin abrir el editor. */
 enum class Tweak(val label: String) {
-    LATER("En un rato"), TONIGHT("Esta noche"), TOMORROW("Mañana"), NO_DATE("Sin fecha"), ALARM("Con alarma"), WEEKLY("Cada semana"), CALENDAR("Google Calendar")
+    TODAY("Hoy"), LATER("En un rato"), TONIGHT("Esta noche"), TOMORROW("Mañana"), NO_DATE("Sin fecha"), ALARM("Con alarma"), WEEKLY("Cada semana"), CALENDAR("Google Calendar")
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -114,6 +114,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val today = LocalDate.now(zone)
         fun at(d: LocalDate, h: LocalTime) = t.copy(dueAt = d.atTime(h).atZone(zone).toInstant().toEpochMilli(), noTime = false, remindBeforeMin = 0, snoozedUntil = null)
         when (how) {
+            Tweak.TODAY -> {
+                // Conserva su hora si hoy aún no ha pasado; si no, se queda para hoy sin hora.
+                val time = t.dueAt?.takeIf { !t.noTime }?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalTime() }
+                TaskOps.save(ctx, if (time != null && time > LocalTime.now(zone)) at(today, time) else t.copy(dueAt = Fmt.endOfDay(today), noTime = true, remindBeforeMin = 0, snoozedUntil = null))
+            }
             Tweak.LATER -> TaskOps.save(ctx, t.copy(dueAt = (System.currentTimeMillis() / 60_000 + 60) * 60_000, noTime = false, remindBeforeMin = 0, snoozedUntil = null))
             Tweak.TONIGHT -> TaskOps.save(ctx, at(if (LocalTime.now(zone).hour >= 21) today.plusDays(1) else today, LocalTime.of(21, 0)))
             Tweak.TOMORROW -> TaskOps.postpone(ctx, t.id, "tomorrow")

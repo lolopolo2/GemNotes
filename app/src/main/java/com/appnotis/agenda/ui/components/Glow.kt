@@ -114,41 +114,6 @@ fun Sparkle(modifier: Modifier = Modifier, size: Dp = 18.dp, spinning: Boolean =
     }
 }
 
-/** Anillo de progreso con los colores del tema. */
-@Composable
-fun ProgressRing(progress: Float, modifier: Modifier = Modifier, size: Dp = 52.dp, stroke: Dp = 5.dp, center: @Composable BoxScope.() -> Unit = {}) {
-    val track = Nx.Ink.copy(alpha = 0.10f)
-    val cs = MaterialTheme.colorScheme
-    val colors = listOf(cs.primary, cs.tertiary, cs.primary)
-    Box(modifier.size(size), contentAlignment = androidx.compose.ui.Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val sw = stroke.toPx()
-            val inset = sw / 2
-            val arcSize = Size(this.size.width - sw, this.size.height - sw)
-            drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(sw))
-            rotate(-90f) {
-                drawArc(
-                    Brush.sweepGradient(colors, this.center), 0f, 360f * progress.coerceIn(0f, 1f), false,
-                    Offset(inset, inset), arcSize, style = Stroke(sw, cap = StrokeCap.Round),
-                )
-            }
-        }
-        center()
-    }
-}
-
-/** Pequeña etiqueta tipo chip. */
-@Composable
-fun Pill(modifier: Modifier = Modifier, color: Color = Nx.SoftBlue, filled: Boolean = false, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(50)
-    Box(
-        modifier
-            .clip(shape)
-            .background(if (filled) color else MaterialTheme.colorScheme.secondaryContainer)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-    ) { content() }
-}
-
 /** Sombra suave y difusa (como las tarjetas de la app de Claude). En oscuro, casi nada. */
 fun Modifier.softShadow(shape: Shape, elevation: Dp = 6.dp): Modifier = composed {
     val dark = Nx.isDark

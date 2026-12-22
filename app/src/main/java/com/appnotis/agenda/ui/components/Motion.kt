@@ -20,21 +20,6 @@ import androidx.compose.foundation.layout.size
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/**
- * Pulsable "con cuerpo", como en la app de Claude: al tocar, el elemento se hunde un poco
- * y vuelve con un pequeño rebote al soltar.
- */
-fun Modifier.pressable(enabled: Boolean = true, scale: Float = 0.96f, onClick: () -> Unit): Modifier = composed {
-    val src = remember { MutableInteractionSource() }
-    val pressed by src.collectIsPressedAsState()
-    val s by animateFloatAsState(
-        if (pressed && enabled) scale else 1f,
-        if (pressed) spring(stiffness = 1400f) else spring(dampingRatio = 0.45f, stiffness = 600f),
-        label = "press",
-    )
-    this.graphicsLayer { scaleX = s; scaleY = s }.clickable(src, androidx.compose.material3.ripple(), enabled = enabled, onClick = onClick)
-}
-
 /** Solo el hundimiento (para elementos que ya gestionan su propio toque). */
 fun Modifier.pressScale(src: MutableInteractionSource, scale: Float = 0.96f): Modifier = composed {
     val pressed by src.collectIsPressedAsState()

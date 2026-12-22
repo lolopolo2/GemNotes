@@ -129,6 +129,26 @@ object Agenda {
     fun undated(tasks: List<Task>): List<Task> =
         tasks.filter { !it.done && it.dueAt == null }.sortedByDescending { it.createdAt }
 
+    /** Las tareas de un día cualquiera, por hora; las que no tienen hora, al final. */
+    fun onDay(tasks: List<Task>, day: LocalDate): List<Task> =
+        if (day == LocalDate.now()) today(tasks)
+        else tasks.filter { it.dueAt != null && Fmt.date(it.dueAt) == day }.sortedWith(compareBy({ it.dueAt }, { it.createdAt }))
+
+    /**
+     * Las próximas veces de las tareas que se repiten: aún no existen (nacen al hacer la anterior), pero la
+     * agenda las enseña en su día. Las que están en Google Calendar ya las trae el calendario.
+     */
+    fun repeatsOn(tasks: List<Task>, day: LocalDate): List<Task> = tasks.filter { t ->
+        val first = t.dueAt?.let(Fmt::date)
+        t.repeat != null && !t.done && t.calendarEventId == null && first != null && day > first && when (t.repeat) {
+            Repeat.DAILY -> true
+            Repeat.WEEKDAYS -> day.dayOfWeek < DayOfWeek.SATURDAY
+            Repeat.WEEKLY -> day.dayOfWeek == first.dayOfWeek
+            Repeat.MONTHLY -> day.dayOfMonth == minOf(first.dayOfMonth, day.lengthOfMonth())
+            Repeat.YEARLY -> day.month == first.month && day.dayOfMonth == minOf(first.dayOfMonth, day.lengthOfMonth())
+        }
+    }
+
     /** Todo lo que espera algo de ti ahora: atrasado, de hoy y sin fecha. */
     fun open(tasks: List<Task>): List<Task> = overdue(tasks) + today(tasks).filter { !it.done } + undated(tasks)
 }

@@ -92,6 +92,9 @@ import com.appnotis.agenda.ui.theme.AppNotisTheme
 import com.appnotis.agenda.ui.theme.Nx
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
@@ -167,6 +170,8 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
 
     var tab by remember { mutableStateOf(MainActivity.TAB_TODAY) }
     var planesStart by remember { mutableStateOf(PlanesStart.NONE) }
+    /** Con lo que empieza el texto de Planes («El viernes »), si vienes de un día de la agenda. */
+    var planesSeed by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Task?>(null) }
     var perms by remember { mutableStateOf(Permissions.snapshot(ctx)) }
 
@@ -254,13 +259,14 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
                     state, pad,
                     onToggle = { vm.toggleDone(it) },
                     onEdit = { editing = it },
-                    onAdd = { tab = MainActivity.TAB_PLANS },
+                    onTweak = { id, w -> vm.tweak(id, w) },
+                    onAdd = { d -> planesSeed = dayPhrase(d); planesStart = PlanesStart.WRITE; tab = MainActivity.TAB_PLANS },
                     setupNeeded = !perms.essentials,
                     onSetup = { tab = MainActivity.TAB_SETTINGS },
                 )
                 MainActivity.TAB_PLANS -> PlanesScreen(
                     tasks = state.tasks, turns = turns, voice = voice, contentPadding = pad, navHeight = NavHeight,
-                    start = planesStart, onStarted = { planesStart = PlanesStart.NONE },
+                    start = planesStart, seed = planesSeed, onStarted = { planesStart = PlanesStart.NONE; planesSeed = "" },
                     onSay = { vm.say(it) },
                     onMic = ::mic,
                     onUndo = { vm.undo(it) },
@@ -465,5 +471,17 @@ private fun GlassNavBar(selected: String, items: List<NavItem>, onSelect: (Strin
                 }
             }
         }
+    }
+}
+
+/** Cómo se dice un día al apuntar algo en él: "Mañana ", "El viernes ", "El 5 de enero ". Hoy no hace falta. */
+private fun dayPhrase(d: LocalDate): String {
+    val today = LocalDate.now()
+    val es = Locale.forLanguageTag("es-ES")
+    return when {
+        d <= today -> ""
+        d == today.plusDays(1) -> "Mañana "
+        d < today.plusDays(7) -> "El ${d.dayOfWeek.getDisplayName(TextStyle.FULL, es)} "
+        else -> "El ${d.dayOfMonth} de ${d.month.getDisplayName(TextStyle.FULL, es)} "
     }
 }
