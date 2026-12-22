@@ -538,9 +538,9 @@ private fun DrawScope.eyes(g: Rig, c: Offset, r: Float) {
     val k = g.glance.value
     val gx = g.gx.value * (1 - k) + g.glanceX.value * k
     val gy = g.gy.value * (1 - k) + g.glanceY.value * k
-    val w = r * 0.118f * g.eye.value
-    val h = r * 0.205f * g.eye.value
-    val gap = r * 0.25f * (1f - 0.1f * abs(gx))
+    val w = r * 0.129f * g.eye.value
+    val h = r * 0.22f * g.eye.value
+    val gap = r * 0.265f * (1f - 0.1f * abs(gx))
     val at = Offset(c.x + gx * r * 0.15f, c.y + gy * r * 0.14f)
     for (side in listOf(-1f, 1f)) {
         // El toque la hace sonreír; dormida, puede entreabrir el izquierdo.
@@ -558,12 +558,12 @@ private fun DrawScope.eyes(g: Rig, c: Offset, r: Float) {
                 val hh = (h * open * (1f - 1.7f * bend) * near).coerceAtLeast(r * 0.028f)
                 val ww = w * near
                 drawOval(Ink, Offset(p.x - ww, p.y - hh), Size(2 * ww, 2 * hh))
-                if (hh > h * 0.45f) drawCircle(Color.White, ww * 0.4f, Offset(p.x - ww * 0.28f + gx * ww * 0.2f, p.y - hh * 0.42f + gy * hh * 0.12f))
+                if (hh > h * 0.45f) drawCircle(Color.White, ww * 0.41f, Offset(p.x - ww * 0.3f + gx * ww * 0.2f, p.y - hh * 0.42f + gy * hh * 0.12f))
             } else {
                 // «^» o «‿», según el signo.
                 val lift = h * 0.85f * (bend - 0.5f) * 2f * (if (arc > 0) -1f else 1f)
                 val path = Path().apply {
-                    moveTo(p.x - w * 1.35f, p.y - lift * 0.4f); quadraticTo(p.x, p.y + lift * 1.2f, p.x + w * 1.35f, p.y - lift * 0.4f)
+                    moveTo(p.x - w * 1.2f, p.y - lift * 0.4f); quadraticTo(p.x, p.y + lift * 1.2f, p.x + w * 1.2f, p.y - lift * 0.4f)
                 }
                 drawPath(path, Ink, style = Stroke(r * 0.085f, cap = StrokeCap.Round))
             }
