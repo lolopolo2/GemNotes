@@ -4,7 +4,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -57,12 +59,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,9 +75,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
@@ -81,6 +88,9 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -95,6 +105,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.appnotis.agenda.ai.VoiceInput
 import com.appnotis.agenda.data.Fmt
@@ -111,6 +124,8 @@ import com.appnotis.agenda.ui.components.enterUp
 import com.appnotis.agenda.ui.components.pressScale
 import com.appnotis.agenda.ui.components.softShadow
 import com.appnotis.agenda.ui.theme.Nx
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -181,6 +196,14 @@ fun PlanesScreen(
         if (turns.isNotEmpty()) list.animateScrollToItem(turns.size)
     }
 
+    // Los dos sitios de Gemi: el centro (cuando no hay nada) y su asiento encima del campo.
+    var stage by remember { mutableStateOf<Rect?>(null) }
+    var seat by remember { mutableStateOf<Rect?>(null) }
+    var home by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var root by remember { mutableStateOf(IntSize.Zero) }
+    val voiceNow by rememberUpdatedState(voice)
+    CompositionLocalProvider(LocalHome provides { home }) {
+    Box(Modifier.fillMaxSize().onSizeChanged { root = it }.onGloballyPositioned { home = it }) {
     Column(Modifier.fillMaxSize().padding(bottom = maxOf(ime + 8.dp, gestures + navHeight))) {
         LazyColumn(
             state = list,
@@ -191,28 +214,115 @@ fun PlanesScreen(
             item(key = "head") {
                 Text("Planes", style = MaterialTheme.typography.displaySmall, color = Nx.Text, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
             }
-            if (turns.isEmpty()) item(key = "empty") { Welcome(small = typing) { fill(it); runCatching { focus.requestFocus() } } }
+            if (turns.isEmpty()) item(key = "empty") { Welcome(small = typing, onStage = { stage = it }) { fill(it); runCatching { focus.requestFocus() } } }
             items(turns, key = { it.id }) { t ->
                 TurnView(t, tasks, last = t.id == turns.last().id, onUndo, onTweak, onEdit, onSaveAnyway)
             }
         }
 
-        AnimatedVisibility(!typing, enter = fadeIn(tween(200)) + expandVertically(), exit = fadeOut(tween(120)) + shrinkVertically()) {
-            MicDock(voice, onMic)
+        // El asiento de Gemi, justo encima del campo, y el micrófono en el centro.
+        Box(Modifier.fillMaxWidth()) {
+            Box(Modifier.align(Alignment.BottomStart).padding(start = 18.dp).size(SeatSize).seat { seat = it })
+            androidx.compose.animation.AnimatedVisibility(
+                !typing, Modifier.align(Alignment.BottomCenter),
+                enter = fadeIn(tween(200)) + expandVertically(), exit = fadeOut(tween(120)) + shrinkVertically(),
+            ) { MicDock(voice, onMic) }
         }
         AnimatedVisibility(!listening, enter = fadeIn(tween(200)) + expandVertically(), exit = fadeOut(tween(120)) + shrinkVertically()) {
             InputRow(text, { text = it }, focus, ::send)
         }
     }
+
+    // ---- Gemi: una sola en toda la pantalla, que va de un sitio a otro ----
+    val atHome = turns.isEmpty() && !typing
+    val target = if (atHome) stage ?: seat else seat
+    if (target != null) {
+        val last = turns.lastOrNull()
+        // El resultado se celebra al llegar, no cada vez que vuelves a esta pestaña.
+        var reaction by remember { mutableStateOf<Mood?>(null) }
+        var known by remember { mutableStateOf(last?.let { it.id to it.phase }) }
+        LaunchedEffect(last?.id, last?.phase) {
+            val here = last?.let { it.id to it.phase }
+            if (here == known) return@LaunchedEffect
+            known = here
+            reaction = when (last?.phase) {
+                PlanTurn.Phase.SAVED -> Mood.Found
+                PlanTurn.Phase.NOTHING -> Mood.Puzzled
+                else -> null
+            }
+            if (reaction != null) { delay(3_600); reaction = null }
+        }
+        val mood = when {
+            voice is VoiceInput.State.Listening -> Mood.Listening
+            voice is VoiceInput.State.Finishing || last?.phase == PlanTurn.Phase.THINKING -> Mood.Thinking
+            text.text.isNotEmpty() -> Mood.Reading
+            else -> reaction ?: Mood.Inviting
+        }
+        // Dónde está el cursor visto desde ella: mide el texto igual que lo hace el campo.
+        val measurer = rememberTextMeasurer()
+        val style = MaterialTheme.typography.bodyLarge
+        val currentText by rememberUpdatedState(text)
+        val currentTarget by rememberUpdatedState(target)
+        Walker(target) { lean ->
+            Gemi(
+                size = StageSize, mood = mood,
+                look = {
+                    val t = currentText
+                    if (t.text.isEmpty()) null else with(density) {
+                        val inner = (root.width - (16 * 2 + 16 * 2 + 54).dp.toPx()).toInt().coerceAtLeast(1)
+                        val caret = measurer.measure(t.text, style, constraints = Constraints(maxWidth = inner))
+                            .getCursorRect(t.selection.end.coerceIn(0, t.text.length)).left
+                        Offset(((32.dp.toPx() + caret - currentTarget.center.x) / 230.dp.toPx()).coerceIn(-1f, 1f), 0.95f)
+                    }
+                },
+                level = { (voiceNow as? VoiceInput.State.Listening)?.level ?: 0f },
+                modifier = Modifier.graphicsLayer { rotationZ = lean() },
+            )
+        }
+    }
+    }
+    }
 }
+
+private val StageSize = 124.dp
+private val SeatSize = 80.dp
+
+/** Dice dónde está este hueco dentro de la pantalla de Planes. */
+@Composable
+private fun Modifier.seat(onPlace: (Rect) -> Unit): Modifier {
+    val home = LocalHome.current
+    return onGloballyPositioned { c -> home()?.takeIf { it.isAttached && c.isAttached }?.let { onPlace(it.localBoundingBoxOf(c, clipBounds = false)) } }
+}
+
+private val LocalHome = staticCompositionLocalOf<() -> LayoutCoordinates?> { { null } }
+
+/** Lleva a Gemi hasta [target] con un muelle, cambiando de tamaño por el camino e inclinándose al correr. */
+@Composable
+private fun Walker(target: Rect, content: @Composable (lean: () -> Float) -> Unit) {
+    val full = with(LocalDensity.current) { StageSize.toPx() }
+    val pos = remember { Animatable(target.topLeft, Offset.VectorConverter) }
+    val scale = remember { Animatable(target.width / full) }
+    LaunchedEffect(target) {
+        launch { pos.animateTo(target.topLeft, spring(dampingRatio = 0.72f, stiffness = 260f)) }
+        scale.animateTo(target.width / full, spring(dampingRatio = 0.72f, stiffness = 260f))
+    }
+    Box(
+        Modifier.size(StageSize).graphicsLayer {
+            transformOrigin = TransformOrigin(0f, 0f)
+            translationX = pos.value.x; translationY = pos.value.y
+            scaleX = scale.value; scaleY = scale.value
+        },
+    ) { content { (pos.velocity.x / 160f).coerceIn(-14f, 14f) } }
+}
+
 
 /** Pantalla vacía: Gemi te pregunta y tres ejemplos que se pueden tocar. */
 @Composable
-private fun Welcome(small: Boolean, onExample: (String) -> Unit) {
+private fun Welcome(small: Boolean, onStage: (Rect) -> Unit, onExample: (String) -> Unit) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         AnimatedVisibility(!small) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Gemi(size = 116.dp, mood = Mood.Idle)
+                Box(Modifier.size(StageSize).seat(onStage)) // aquí se pone Gemi
                 Spacer(Modifier.height(6.dp))
             }
         }
@@ -265,11 +375,8 @@ private fun TurnView(
         AnimatedContent(turn.phase, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(140)) }, label = "turn") { phase ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (phase) {
-                    PlanTurn.Phase.THINKING -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        AiLoader(size = 34.dp)
-                        Spacer(Modifier.width(10.dp))
-                        ShimmerText("Lo estoy entendiendo…", MaterialTheme.typography.bodyMedium)
-                    }
+                    // Pensar ya lo hace Gemi; aquí basta con decirlo.
+                    PlanTurn.Phase.THINKING -> ShimmerText("Lo estoy entendiendo…", MaterialTheme.typography.bodyMedium)
                     PlanTurn.Phase.NOTHING -> Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("No veo nada que apuntar en este texto.", style = MaterialTheme.typography.bodyMedium, color = Nx.TextDim, modifier = Modifier.weight(1f))
                         TextButton(onClick = { onSaveAnyway(turn) }) { Text("Apuntar igualmente") }

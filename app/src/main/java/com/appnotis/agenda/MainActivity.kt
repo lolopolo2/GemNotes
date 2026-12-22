@@ -3,6 +3,7 @@ package com.appnotis.agenda
 import android.Manifest
 import android.content.Intent
 import android.os.Bundle
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -80,6 +81,7 @@ import com.appnotis.agenda.ui.Permissions
 import com.appnotis.agenda.ui.Tweak
 import com.appnotis.agenda.ui.components.AuroraBackground
 import com.appnotis.agenda.ui.components.AngoIntroOverlay
+import com.appnotis.agenda.ui.components.GemiLife
 import com.appnotis.agenda.ui.components.Sparkle
 import com.appnotis.agenda.ui.components.pressScale
 import com.appnotis.agenda.ui.components.softShadow
@@ -125,6 +127,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         pendingIntent = intent
+    }
+
+    /** Gemi mira adonde tocas y sabe si llevas un rato sin tocar nada. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) GemiLife.touched(ev.x, ev.y)
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onStop() {

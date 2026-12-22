@@ -97,8 +97,8 @@ import com.appnotis.agenda.ui.components.Mood
 import com.appnotis.agenda.ui.components.Sparkle
 import com.appnotis.agenda.ui.components.enterUp
 import com.appnotis.agenda.ui.components.pressScale
+import com.appnotis.agenda.ui.components.rememberRestingMood
 import com.appnotis.agenda.ui.components.softShadow
-import com.appnotis.agenda.ui.components.sparkleBurst
 import com.appnotis.agenda.ui.components.taskMotion
 import com.appnotis.agenda.ui.theme.Nx
 import kotlinx.coroutines.delay
@@ -307,6 +307,7 @@ private fun Head(tasks: List<Task>, events: List<CalendarRepo.Event>, now: Long,
     val allDone = mine.isNotEmpty() && left.isEmpty()
     val hour = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).hour
     val asleep = hour >= 23 || hour < 7
+    val resting = rememberRestingMood(asleep)
 
     // Lo siguiente con hora, sea tarea o evento.
     val next = (
@@ -338,8 +339,10 @@ private fun Head(tasks: List<Task>, events: List<CalendarRepo.Event>, now: Long,
                 Text(Fmt.longDate(today), style = MaterialTheme.typography.bodyLarge, color = Nx.TextDim, modifier = Modifier.enterUp(0))
             }
             Gemi(
-                Modifier.sparkleBurst(if (allDone) mine.size else null), size = 92.dp,
-                mood = when { allDone -> Mood.Happy; asleep -> Mood.Sleep; else -> Mood.Idle },
+                size = 96.dp,
+                mood = if (allDone && resting != Mood.Sleep) Mood.Proud else resting,
+                // Cada tarea que haces la celebra.
+                cheer = tasks.count { it.done },
             )
         }
         // El bocadillo, con su pico hacia Gemi.

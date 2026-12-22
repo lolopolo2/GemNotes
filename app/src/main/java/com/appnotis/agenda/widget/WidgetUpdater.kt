@@ -141,6 +141,8 @@ class WidgetDebugReceiver : BroadcastReceiver() {
             CalendarRepo.debugEvents = if (i.getBooleanExtra("seedCal", false)) CalendarRepo.sample() else null
             CalendarRepo.refresh(ctx)
         }
+        // --es gemi Thinking: deja a Gemi en un ánimo; --es gemi "" la suelta.
+        i.getStringExtra("gemi")?.let { n -> com.appnotis.agenda.ui.components.GemiLife.forced.value = com.appnotis.agenda.ui.components.Mood.entries.firstOrNull { it.name == n } }
         if (i.getBooleanExtra("clearAlerts", false)) Signals.dismissAlert(ctx)
         i.getStringExtra("ai")?.let { if (it.isEmpty()) Signals.aiEnd() else Signals.aiStart(it) }
         when (val mode = i.getStringExtra("mode")) {
