@@ -37,9 +37,9 @@ object ElasticStack {
     val works get() = RemoteViews.DrawInstructions.getSupportedVersion() >= 11
 
     // El rebote: cuánto dura (s), cuántas veces va y viene, y cuánto.
-    private const val BOUNCE_S = 1.2f
-    private const val WAVES = 14f
-    private const val SWING = 0.38f
+    private const val BOUNCE_S = 0.7f
+    private const val WAVES = 6.3f
+    private const val SWING = 0.18f
     private const val LOOPS = 20
 
     // Cada tarjeta tiene dos toques, y Android los distingue por número.
