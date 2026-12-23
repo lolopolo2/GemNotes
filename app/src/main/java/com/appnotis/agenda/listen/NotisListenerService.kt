@@ -19,6 +19,8 @@ import com.appnotis.agenda.widget.Signals
  */
 class NotisListenerService : NotificationListenerService() {
 
+    private val seen = java.util.concurrent.CopyOnWriteArrayList<String>()
+
     private enum class Source { MAIL, SMS, BANK, PHONE, SHOP }
 
     private fun source(pkg: String, s: Settings): Source? = when {
@@ -47,7 +49,7 @@ class NotisListenerService : NotificationListenerService() {
                 ?.takeIf { it.expiresAt > System.currentTimeMillis() }?.let { Signals.addAlert(applicationContext, it.copy(key = sbn.key)) }
             return
         }
-        if (codes && from != Source.PHONE && s.codesInWidget && findCode(sbn)) return
+        if (codes && from != Source.PHONE && s.codesInWidget && findCode(sbn, from)) return
         if (s.alertsInWidget && (from == Source.BANK || from == Source.PHONE)) {
             AlertDetector.find(sbn.packageName, label(sbn.packageName), sbn.notification, sbn.postTime)
                 ?.takeIf { it.expiresAt > System.currentTimeMillis() }?.let { Signals.addAlert(applicationContext, it.copy(key = sbn.key)) }
@@ -59,13 +61,17 @@ class NotisListenerService : NotificationListenerService() {
     }
 
     /** Un código de verificación: solo en memoria para el widget, y caduca solo. */
-    private fun findCode(sbn: StatusBarNotification): Boolean {
+    private fun findCode(sbn: StatusBarNotification, from: Source): Boolean {
         val e = sbn.notification.extras ?: return false
-        val text = listOfNotNull(
-            e.getCharSequence(Notification.EXTRA_TITLE),
-            e.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(Notification.EXTRA_TEXT),
-        ).joinToString(" · ")
-        val f = OtpDetector.find(text) ?: return false
+        // El correo entero viene en el texto largo. En correos y SMS el título es quien lo manda: nunca es el código.
+        val body = listOfNotNull(e.getCharSequence(Notification.EXTRA_BIG_TEXT), e.getCharSequence(Notification.EXTRA_TEXT)).maxByOrNull { it.length }
+        val title = e.getCharSequence(Notification.EXTRA_TITLE).takeIf { from == Source.BANK }
+        val f = OtpDetector.find(listOfNotNull(title, body).joinToString("\n")) ?: return false
+        // Gmail repite avisos antiguos cuando cambia algo: un código ya enseñado no vuelve ni pisa al nuevo.
+        val id = "${sbn.key}|${f.code}"
+        if (id in seen) return true
+        seen += id
+        while (seen.size > 20) seen.removeAt(0)
         val now = System.currentTimeMillis()
         Signals.setCode(applicationContext, Signals.Code(f.code, f.purpose, label(sbn.packageName) ?: "Notificación", now, now + f.validMs))
         return true

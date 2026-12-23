@@ -109,32 +109,3 @@ object Signals {
         AppNotisApp.scope.launch { WidgetUpdater.refresh(app) }
     }
 }
-
-/** Busca códigos de verificación en el texto de una notificación (solo reglas, en local). */
-object OtpDetector {
-    private val keyword = Regex(
-        "c[oó]digo|code|verificaci[oó]n|verification|verify|otp|contrase[nñ]a|password|clave|\\bpin\\b|" +
-            "inicio de sesi[oó]n|iniciar sesi[oó]n|login|log in|sign in|acceso|autenticaci[oó]n|2fa",
-        RegexOption.IGNORE_CASE,
-    )
-    private val login = Regex("sesi[oó]n|login|log in|sign in|acceso|acceder", RegexOption.IGNORE_CASE)
-    // 4–8 cifras, opcionalmente partidas en dos grupos ("482 913", "482-913"), o con letras (G-123456).
-    private val number = Regex("(?<![\\d€$])(?<!\\d[.,:/])(?:[A-Z]-)?(\\d{3,4}[ -]\\d{3,4}|\\d{4,8})(?!\\d|[.,:/]\\d|\\s?(?:%|€|\\$|eur\\b|h\\b|min\\b|minutos\\b))", RegexOption.IGNORE_CASE)
-    private val minutes = Regex("(\\d{1,2})\\s*(?:min|minutos|minutes)", RegexOption.IGNORE_CASE)
-
-    data class Found(val code: String, val purpose: String, val validMs: Long)
-
-    fun find(text: String): Found? {
-        if (!keyword.containsMatchIn(text)) return null
-        val m = number.find(text) ?: return null
-        val raw = m.groupValues[1].replace("-", " ")
-        val digits = raw.filter { it.isDigit() }
-        if (digits.length !in 4..8) return null
-        // Un año suelto ("2026") no es un código.
-        if (digits.length == 4 && digits.toInt() in 1990..2099 && !raw.contains(' ')) return null
-        val pretty = if (raw.contains(' ')) raw else if (digits.length == 6) "${digits.take(3)} ${digits.drop(3)}" else digits
-        val purpose = if (login.containsMatchIn(text)) "Para iniciar sesión" else "Código de verificación"
-        val mins = minutes.find(text)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 30) ?: 5
-        return Found(pretty, purpose, mins * 60_000L)
-    }
-}
