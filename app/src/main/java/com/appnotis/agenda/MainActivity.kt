@@ -265,7 +265,7 @@ private fun Root(vm: AppViewModel, incoming: Intent?, consumeIntent: () -> Unit)
         ) { t ->
             when (t) {
                 MainActivity.TAB_TODAY -> TodayScreen(
-                    state, pad, NavHeight,
+                    state, pad,
                     onToggle = { vm.toggleDone(it) },
                     onEdit = { editing = it },
                     onTweak = { id, w -> vm.tweak(id, w) },

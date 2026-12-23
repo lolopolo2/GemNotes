@@ -6,7 +6,6 @@ import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -65,8 +64,7 @@ import kotlin.random.Random
 /** Qué le pasa a An ahora mismo. */
 enum class Mood {
     /** Despierta, a su aire. */ Idle,
-    /** Llevas un rato sin tocar nada: bosteza, suspira, se le cierran los ojos. */ Bored,
-    /** De día, si sigues sin tocar nada: se pone a jugar por la pantalla. */ Playing,
+    /** De noche, antes de volver a dormirse: bosteza, suspira, se le cierran los ojos. */ Bored,
     Sleep,
     /** Lo has hecho todo. */ Proud,
     /** En Planes, sin escribir: te mira y te anima a contarle algo. */ Inviting,
@@ -89,8 +87,8 @@ object AnLife {
 }
 
 /**
- * Su ánimo cuando no está atendiendo a nada: despierta, aburrida si la dejas un rato y dormida si la
- * dejas más. De noche duerme y tocar la pantalla la despierta solo un momento.
+ * Su ánimo cuando no está atendiendo a nada: de día, despierta y tranquila en su sitio. De noche duerme, y
+ * tocar la pantalla la despierta solo un momento.
  */
 @Composable
 fun rememberRestingMood(night: Boolean): Mood {
@@ -102,12 +100,7 @@ fun rememberRestingMood(night: Boolean): Mood {
             value = Mood.Idle; delay(9_000)
             value = Mood.Bored; delay(9_000)
             value = Mood.Sleep
-        } else {
-            // De día no se duerme: si no le haces caso, se busca con qué jugar.
-            value = Mood.Idle; delay(14_000)
-            value = Mood.Bored; delay(8_000)
-            value = Mood.Playing
-        }
+        } else value = Mood.Idle
     }
     return mood
 }
@@ -152,7 +145,7 @@ private class Rig {
     val up = joint(1f); val right = joint(1f); val down = joint(1f); val left = joint(1f)
 
     // Reacciones que se suman a lo que esté haciendo (un toque, una tarea hecha, mirar al dedo).
-    val joyArc = joint(0f); val joySquash = joint(0f); val joyY = joint(0f); val joySpin = joint(0f)
+    val joyArc = joint(0f); val joySquash = joint(0f); val joyY = joint(0f)
     val glance = joint(0f); val glanceX = joint(0f); val glanceY = joint(0f)
 
     // Sus estrellitas: cuánto se ven (0..1) y por dónde van (en vueltas). El dibujo sale solo de aquí.
@@ -175,12 +168,11 @@ private class Rig {
 
     suspend fun blink() { lid.to(0.06f, 70); lid.to(1f, 120) }
 
-    suspend fun jump(high: Float = 0.42f, turns: Int = 0) {
+    suspend fun jump(high: Float) {
         squash.to(0.22f, 130)
         together(
             { y.to(-high, 210, LinearOutSlowInEasing); y.to(0f, 190, Easing { it * it }) },
             { squash.to(-0.16f, 140); squash.to(-0.04f, 240) },
-            { if (turns != 0) spin.to(spin.value + 90f * turns, 400, LinearOutSlowInEasing) },
         )
         squash.to(0.2f, 70)
         squash.bounce(0f)
@@ -202,17 +194,17 @@ private class Rig {
         )
     }
 
-    suspend fun twirl() = together(
-        { spin.to(spin.value + 180f, 720) },
-        { squash.to(-0.1f, 260); squash.bounce(0f) },
-        { gx.to(0.8f, 220); gx.snapTo(-0.8f); gx.to(0f, 360) },
-    )
+    /** Se mece un poco, casi sin que se note. */
+    suspend fun sway() {
+        for (s in listOf(1f, -1f, 0.6f)) tilt.to(4f * s, 900)
+        tilt.to(0f, 700)
+    }
 
     suspend fun curious(side: Float) {
-        together({ tilt.bounce(16f * side, 0.55f, 200f) }, { eye.to(1.14f, 240) }, { gx.to(0.45f * side, 240) })
+        together({ tilt.to(8f * side, 420) }, { eye.to(1.08f, 300) }, { gx.to(0.45f * side, 240) })
         delay(900)
         blink()
-        together({ tilt.bounce(0f, 0.5f, 240f) }, { eye.to(1f, 240) }, { gx.to(0f, 240) })
+        together({ tilt.to(0f, 420) }, { eye.to(1f, 300) }, { gx.to(0f, 300) })
     }
 
     /** Saluda con la punta derecha y ojos contentos. */
@@ -251,11 +243,6 @@ private class Rig {
         together({ gx.to(0f, 160) }, { tilt.bounce(0f) }, { openL.to(0.62f, 500) }, { openR.to(0.62f, 500) }, { squash.bounce(0f) })
     }
 
-    suspend fun rock() {
-        for (s in listOf(1f, -1f, 0.7f, -0.7f)) together({ tilt.to(18f * s, 420) }, { x.to(0.16f * s, 420) }, { gx.to(0.6f * s, 420) })
-        together({ tilt.bounce(0f) }, { x.bounce(0f) }, { gx.to(0f, 300) })
-    }
-
     /** Respira muy despacio, a 12 fotogramas por segundo: no se nota la diferencia y gasta una fracción. */
     suspend fun breathe() {
         suspend fun slowly(to: Float, ms: Int) {
@@ -271,7 +258,7 @@ private class Rig {
         juggleAt.snapTo(0f)
         val calm = untilTouched { together({ juggle.to(1f, 300) }, { juggleAt.to(3.5f, 4_700, LinearEasing) }) }
         juggle.to(0f, 220)
-        if (calm) together({ arc.to(1f, 120) }, { gy.to(0f, 160) }, { jump(0.26f) })
+        if (calm) together({ arc.to(1f, 120) }, { gy.to(0f, 160) }, { jump(0.1f) })
         together({ y.bounce(0f) }, { scale.bounce(1f, 0.6f) }, { gy.to(0f, 200) }, { if (calm) delay(500); arc.to(0f, 200) })
     }
 
@@ -301,16 +288,9 @@ private class Rig {
         together({ eye.to(1.06f, 240) }, { tilt.bounce(0f) })
     }
 
-    /** Se acerca a la pantalla para mirarte bien. */
-    suspend fun leanIn() {
-        together({ scale.bounce(1.2f, 0.6f, 220f) }, { eye.to(1.2f, 260) })
-        delay(420); blink(); delay(420)
-        together({ scale.bounce(1f, 0.5f, 220f) }, { eye.to(1.06f, 240) })
-    }
-
     /** Abre los ojos de golpe, mira a los lados y se despereza. */
     suspend fun wake() {
-        together({ arc.to(0f, 90) }, { peek.snapTo(0f) }, { eye.to(1.28f, 110) }, { openL.to(1.1f, 110) }, { openR.to(1.1f, 110) }, { tilt.bounce(0f) }, { jump(0.22f) })
+        together({ arc.to(0f, 90) }, { peek.snapTo(0f) }, { eye.to(1.28f, 110) }, { openL.to(1.1f, 110) }, { openR.to(1.1f, 110) }, { tilt.bounce(0f) }, { jump(0.1f) })
         gx.to(-0.8f, 130); delay(140); gx.to(0.8f, 170); delay(140)
         together({ gx.to(0f, 140) }, { eye.to(1f, 260) })
         stretch()
@@ -331,7 +311,7 @@ private suspend fun loop(pause: LongRange, vararg gestures: suspend () -> Unit):
     var last = -1
     var done = 0
     while (true) {
-        // Al principio está muy activa; si sigues sin hacer nada, se va calmando (y gastando menos).
+        // Si sigues sin hacer nada, se va calmando (y gastando menos).
         delay(pause.random() * if (done++ < 7) 1 else 3)
         var k = Random.nextInt(gestures.size)
         if (k == last) k = (k + 1) % gestures.size
@@ -340,145 +320,22 @@ private suspend fun loop(pause: LongRange, vararg gestures: suspend () -> Unit):
     }
 }
 
-
-/**
- * El patio de An: la pantalla entera. [home] es el centro de su sitio, [area] el tamaño de la pantalla y
- * [floor] la altura en la que puede posarse (encima de la barra de menús). [roam] la mueve desde su sitio.
- */
-class Yard(val body: Float) {
-    var home: Offset = Offset.Zero
-    var area: Size = Size.Zero
-    var floor: Float = 0f
-    val roam = Animatable(Offset.Zero, Offset.VectorConverter)
-
-    /** Lo que hay que moverse desde casa para estar en ese punto de la pantalla. */
-    fun at(x: Float, y: Float) = Offset(x, y) - home
-}
-
-/** Corre hasta un punto a saltitos, rodando si [turns] no es cero. */
-private suspend fun Rig.runTo(yard: Yard, to: Offset, ms: Int, hops: Int = 3, turns: Int = 0) {
-    val way = if (to.x < yard.roam.value.x) -1f else 1f
-    together(
-        { yard.roam.animateTo(to, tween(ms, easing = LinearEasing)) },
-        { gx.to(0.9f * way, 120) }, { tilt.to(12f * way, 140) },
-        { if (turns != 0) spin.to(spin.value + 90f * turns * way, ms, LinearEasing) },
-        {
-            repeat(hops) {
-                y.to(-0.34f, ms / hops / 2, LinearOutSlowInEasing)
-                y.to(0f, ms / hops / 2, Easing { t -> t * t })
-                launchSquash()
-            }
-        },
-    )
-    together({ tilt.bounce(0f) }, { squash.bounce(0f) })
-}
-
-private suspend fun Rig.launchSquash() { squash.to(0.14f, 45); squash.to(0f, 70) }
-
-/** Se deja caer hasta el suelo, rebota y se queda un poco aturdida. */
-private suspend fun Rig.dropTo(yard: Yard, x: Float) {
-    together({ gy.to(1f, 160) }, { eye.to(1.2f, 160) }, { squash.to(0.18f, 180) })
-    jump(0.3f)
-    together(
-        { yard.roam.animateTo(yard.at(x, yard.floor), tween(560, easing = Easing { t -> t * t })) },
-        { squash.to(-0.2f, 420) }, { spin.to(spin.value + 180f, 560) },
-    )
-    squash.to(0.34f, 60)
-    together({ squash.bounce(0f, 0.3f) }, { gy.to(0f, 260) }, { eye.to(1f, 260) }, { yard.roam.animateTo(yard.at(x, yard.floor - yard.body * 0.35f), tween(150)); yard.roam.animateTo(yard.at(x, yard.floor), tween(150)) })
-}
-
-private suspend fun Rig.goHome(yard: Yard) {
-    together({ gy.to(-0.9f, 160) }, { squash.to(0.26f, 170) })
-    together(
-        { yard.roam.animateTo(Offset.Zero, spring(0.72f, 90f)) }, { squash.to(-0.16f, 180); squash.bounce(0f) },
-        { spin.to(spin.value + 360f, 620, LinearOutSlowInEasing) }, { gy.to(0f, 420) }, { gx.to(0f, 300) },
-    )
-}
-
-/** De día, si la dejas a su aire, juega con la pantalla. Cada vuelta, un juego distinto. */
-private suspend fun Rig.playTogether(yard: Yard) {
-    val w = yard.area.width; val r = yard.body / 2
-    loop(
-        2_200L..4_500L,
-        // Salta al suelo, corretea por encima de la barra de menús, choca con el borde y saluda.
-        {
-            dropTo(yard, w * 0.72f)
-            delay(300)
-            runTo(yard, yard.at(r * 0.75f, yard.floor), 1_500, hops = 5)
-            together({ squash.to(-0.3f, 70); squash.bounce(0f, 0.3f) }, { gx.to(0f, 160) })
-            delay(250); wave()
-            runTo(yard, yard.at(w * 0.5f, yard.floor), 1_000, turns = 4)
-            goHome(yard)
-        },
-        // Pelota: rebota de lado a lado.
-        {
-            val top = yard.area.height
-            for ((x, y) in listOf(r * 0.7f to top * 0.42f, w - r * 0.7f to top * 0.6f, r * 0.7f to top * 0.72f, w - r * 0.7f to top * 0.45f)) {
-                together(
-                    { yard.roam.animateTo(yard.at(x, y), tween(620, easing = LinearEasing)) }, { spin.to(spin.value + 270f, 620, LinearEasing) },
-                    { gx.to(if (x < w / 2) -1f else 1f, 120) }, { arc.to(1f, 140) },
-                )
-                squash.to(-0.3f, 55); squash.to(0f, 90)
-            }
-            goHome(yard)
-            arc.to(0f, 200)
-        },
-        // Escondite: se va por la derecha, se asoma, y vuelve a aparecer por la izquierda.
-        {
-            val y = yard.area.height * 0.5f
-            runTo(yard, yard.at(w + r * 1.4f, y), 900)
-            delay(900)
-            suspend fun peekFrom(x: Float, lean: Float) {
-                together({ yard.roam.animateTo(yard.at(x, y), tween(420, easing = FastOutSlowInEasing)) }, { tilt.to(lean, 420) }, { gx.to(if (lean < 0) -1f else 1f, 200) }, { eye.to(1.16f, 240) })
-                delay(500); blink(); delay(450)
-            }
-            peekFrom(w - r * 0.15f, -24f)
-            yard.roam.animateTo(yard.at(w + r * 1.4f, y), tween(260))
-            yard.roam.snapTo(yard.at(-r * 1.4f, y))
-            delay(700)
-            peekFrom(r * 0.15f, 24f)
-            together({ arc.to(1f, 160) }, { tilt.to(0f, 200) }, { eye.to(1f, 200) })
-            goHome(yard)
-            arc.to(0f, 220)
-        },
-        // Se pega al cristal para mirarte, resbala despacio y se despega.
-        {
-            val c = Offset(w / 2, yard.area.height * 0.4f)
-            together({ yard.roam.animateTo(c - yard.home, tween(620, easing = FastOutSlowInEasing)) }, { scale.to(1.9f, 620) }, { spin.to(spin.value + 180f, 620) })
-            together({ squash.to(0.24f, 90) }, { eye.to(1.14f, 90) })
-            delay(650); blink(); delay(300)
-            together(
-                { yard.roam.animateTo(yard.at(w / 2, yard.area.height * 0.6f), tween(1_500, easing = LinearEasing)) },
-                { squash.to(-0.12f, 1_500) }, { gx.to(-0.8f, 300); delay(300); gx.to(0.8f, 420); delay(250); gx.to(0f, 200) },
-            )
-            together({ scale.bounce(1f, 0.55f) }, { squash.bounce(0f) }, { eye.to(1f, 200) }, { goHome(yard) })
-        },
-        // Sin moverse de su sitio.
-        { juggle() }, { satellite() },
-        // Un descanso entre juegos.
-        { lookAround() }, { stretch() },
-    )
-}
 /** El guion de cada ánimo. Se corta en cuanto cambia y el siguiente parte de donde se quedó. */
-private suspend fun Rig.act(mood: Mood, from: Mood?, yard: Yard?, look: () -> Offset?) {
-    // Si la pillas jugando lejos de su sitio, vuelve corriendo.
-    if (yard != null && mood != Mood.Playing && yard.roam.value != Offset.Zero) together(
-        { yard.roam.animateTo(Offset.Zero, spring(dampingRatio = 0.75f, stiffness = 190f)) }, { settle(Pose(eye = 1.18f), 200) },
-    )
+private suspend fun Rig.act(mood: Mood, from: Mood?, look: () -> Offset?) {
     if (from == Mood.Sleep && mood != Mood.Sleep) wake()
     when (mood) {
+        // Siempre en su sitio: gestos suaves y de vez en cuando.
         Mood.Idle -> {
             settle(Pose())
             loop(
-                2_800L..5_500L, { lookAround() }, { stretch() }, { jump() }, { twirl() }, { curious(1f) }, { curious(-1f) }, { wave() }, { wink() },
-                { gy.to(1f, 220); delay(700); gy.to(0f, 200); blink() }, // mira su bocadillo
+                5_000L..9_000L, { lookAround() }, { sway() }, { sway() }, { curious(1f) }, { curious(-1f) }, { wink() },
+                { gy.to(1f, 260); delay(700); gy.to(0f, 260); blink() }, // mira su bocadillo
                 { juggle() }, { satellite() },
             )
         }
-        Mood.Playing -> { settle(Pose()); if (yard != null) playTogether(yard) else loop(2_800L..5_500L, { jump() }, { twirl() }, { lookAround() }) }
         Mood.Bored -> {
             settle(Pose(openL = 0.62f, openR = 0.62f, gy = 0.15f), 600)
-            loop(2_600L..4_800L, { yawn() }, { sigh() }, { nodOff() }, { rock() }, { gx.to(0.9f, 500); delay(1_100); gx.to(0f, 500) })
+            loop(2_600L..4_800L, { yawn() }, { sigh() }, { nodOff() }, { gx.to(0.9f, 500); delay(1_100); gx.to(0f, 500) })
         }
         Mood.Sleep -> {
             settle(Pose(arc = -1f, tilt = 8f, squash = 0.05f, curve = 0.77f), 700)
@@ -500,18 +357,18 @@ private suspend fun Rig.act(mood: Mood, from: Mood?, yard: Yard?, look: () -> Of
             }
         }
         Mood.Proud -> {
-            together({ settle(Pose(arc = 1f, scale = 1.04f)) }, { jump(0.4f, turns = 2) })
+            settle(Pose(arc = 1f))
+            /** Abre los ojos para el gesto y luego vuelve a sonreír. */
+            suspend fun eyesOpen(gesture: suspend () -> Unit) { arc.to(0f, 220); gesture(); arc.to(1f, 260) }
             loop(
-                2_600L..5_000L, { jump(0.34f) },
-                { for (s in listOf(1f, -1f, 1f, -1f)) tilt.to(10f * s, 260); tilt.bounce(0f) },
-                { spin.to(spin.value + 180f, 640) },
-                { arc.to(0f, 200); eye.to(1.1f, 160); delay(900); blink(); eye.to(1f, 160); arc.to(1f, 200) },
-                { together({ up.to(1.2f, 260) }, { squash.to(-0.12f, 260) }); together({ up.bounce(1f) }, { squash.bounce(0f) }) },
+                5_000L..9_000L, { sway() }, { sway() },
+                { eyesOpen { delay(900); blink(); delay(300) } }, { eyesOpen { lookAround() } },
+                { eyesOpen { juggle() } }, { eyesOpen { satellite() } },
             )
         }
         Mood.Inviting -> {
             settle(Pose(eye = 1.06f))
-            loop(2_000L..4_200L, { pointDown() }, { leanIn() }, { jump(0.26f); jump(0.36f) }, { curious(1f) }, { curious(-1f) }, { wave() }, { wink() })
+            loop(5_000L..9_000L, { pointDown() }, { sway() }, { curious(1f) }, { curious(-1f) }, { wave() }, { wink() })
         }
         Mood.Reading -> {
             together({ settle(Pose(gy = 0.9f, eye = 1.04f), 200) })
@@ -551,10 +408,9 @@ private suspend fun Rig.act(mood: Mood, from: Mood?, yard: Yard?, look: () -> Of
             }
         }
         Mood.Found -> {
-            // «¡Lo tengo!»: ojos enormes, salto con vuelta entera y a mirar lo que ha apuntado.
-            settle(Pose(eye = 1.3f, squash = -0.1f, scale = 1.06f), 140)
-            together({ arc.to(1f, 160) }, { jump(0.62f, turns = 4) })
-            jump(0.24f)
+            // «¡Lo tengo!»: ojos grandes, un saltito y a mirar lo que ha apuntado.
+            settle(Pose(eye = 1.18f, squash = -0.06f), 140)
+            together({ arc.to(1f, 160) }, { jump(0.18f) })
             together({ arc.to(0f, 200) }, { gy.to(-0.9f, 220) }, { eye.to(1.08f, 200) })
             delay(700)
             together({ gy.to(0f, 220) }, { arc.to(1f, 260) }, { tilt.to(7f, 260) })
@@ -577,12 +433,11 @@ private suspend fun Rig.act(mood: Mood, from: Mood?, yard: Yard?, look: () -> Of
  *
  * [look]: hacia dónde mira mientras lee (−1..1 en cada eje). [level]: el volumen de tu voz (0..1).
  * [cheer]: cada vez que cambia, da un salto de alegría.
- * [yard]: la pantalla por la que puede corretear cuando juega.
  */
 @Composable
 fun An(
     modifier: Modifier = Modifier, size: Dp = 64.dp, mood: Mood = Mood.Idle,
-    look: () -> Offset? = { null }, level: () -> Float = { 0f }, cheer: Any? = null, yard: Yard? = null,
+    look: () -> Offset? = { null }, level: () -> Float = { 0f }, cheer: Any? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     // En tema oscuro el color principal ya es claro; en el claro se aclara un poco para que los ojos se vean.
@@ -603,7 +458,7 @@ fun An(
     LaunchedEffect(now) {
         val from = before
         before = now
-        rig.act(now, from, yard) { lookNow() }
+        rig.act(now, from) { lookNow() }
     }
     // Parpadea a ratos, haga lo que haga (dormida, no).
     LaunchedEffect(now == Mood.Sleep) {
@@ -631,33 +486,30 @@ fun An(
     }
 
     var joy by remember { mutableStateOf<Job?>(null) }
-    fun rejoice(turns: Int, high: Float) {
+    fun rejoice(high: Float) {
         joy?.cancel()
         joy = scope.launch {
-            rig.joySquash.snapTo(0.3f)
+            rig.joySquash.snapTo(0.14f)
             together(
                 { rig.joyArc.to(1f, 90) }, { rig.joySquash.bounce(0f, 0.32f, 380f) },
                 { rig.joyY.to(-high, 180, LinearOutSlowInEasing); rig.joyY.bounce(0f, 0.45f, 300f) },
-                { rig.joySpin.to(90f * turns, 460, LinearOutSlowInEasing); rig.joySpin.snapTo(0f) },
             )
             delay(650)
             rig.joyArc.to(0f, 200)
         }
     }
     val firstCheer = remember { cheer }
-    LaunchedEffect(cheer) { if (cheer != firstCheer) rejoice(4, 0.5f) }
+    LaunchedEffect(cheer) { if (cheer != firstCheer) rejoice(0.18f) }
 
     Canvas(
         modifier
             .size(size)
-            .graphicsLayer { yard?.let { translationX = it.roam.value.x; translationY = it.roam.value.y } }
             .onGloballyPositioned { center = it.boundsInWindow().center }
             .graphicsLayer { } // en su propia capa: al moverse no obliga a redibujar lo de alrededor
             .clearAndSetSemantics { }
-            // Jugando no estorba: el toque pasa a lo que haya debajo.
-            .clickable(remember { MutableInteractionSource() }, indication = null, enabled = now != Mood.Playing) {
+            .clickable(remember { MutableInteractionSource() }, indication = null) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                rejoice(turns = Random.nextInt(0, 3), high = 0.3f)
+                rejoice(0.1f)
             },
     ) { an(rig, pop.value, colors, level()) }
 }
@@ -698,7 +550,7 @@ private fun DrawScope.an(g: Rig, pop: Float, colors: List<Color>, level: Float) 
         )
         val fill = Brush.linearGradient(colors, Offset(c.x - r, c.y - r), Offset(c.x + r, c.y + r))
         // Se gira la forma, no el color: así, al acabar una vuelta, no se nota ningún salto.
-        star.transform(Matrix().apply { translate(c.x, c.y); rotateZ(g.spin.value + g.joySpin.value); translate(-c.x, -c.y) })
+        star.transform(Matrix().apply { translate(c.x, c.y); rotateZ(g.spin.value); translate(-c.x, -c.y) })
         drawPath(star, fill, alpha = pop.coerceIn(0f, 1f))
         // El borde del mismo color y redondeado ablanda las puntas.
         drawPath(star, fill, alpha = pop.coerceIn(0f, 1f), style = Stroke(r * 0.2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
