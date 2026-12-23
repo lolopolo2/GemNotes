@@ -57,6 +57,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlinx.coroutines.flow.first
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
@@ -154,12 +155,18 @@ private class Rig {
     val joyArc = joint(0f); val joySquash = joint(0f); val joyY = joint(0f); val joySpin = joint(0f)
     val glance = joint(0f); val glanceX = joint(0f); val glanceY = joint(0f)
 
+    // Sus estrellitas: cuánto se ven (0..1) y por dónde van (en vueltas). El dibujo sale solo de aquí.
+    val juggle = joint(0f); val juggleAt = joint(0f)
+    val moon = joint(0f); val moonAt = joint(0f)
+    val dream = joint(0f)
+
     suspend fun settle(p: Pose, ms: Int = 320) = together(
         { gx.to(p.gx, ms) }, { gy.to(p.gy, ms) }, { openL.to(p.openL, ms) }, { openR.to(p.openR, ms) },
         { arc.to(p.arc, ms) }, { slant.to(p.slant, ms) }, { eye.to(p.eye, ms) }, { peek.to(0f, 160) },
         { tilt.bounce(p.tilt, 0.6f) }, { squash.bounce(p.squash) }, { curve.to(p.curve, ms) }, { scale.bounce(p.scale, 0.6f) },
         { x.bounce(0f, 0.7f) }, { y.bounce(0f, 0.6f) },
         { up.bounce(1f) }, { right.bounce(1f) }, { down.bounce(1f) }, { left.bounce(1f) },
+        { juggle.to(0f, 200) }, { moon.to(0f, 200) }, { dream.snapTo(0f) },
         // La estrella es igual cada 90°: se queda en el giro más cercano sin deshacer vueltas.
         { spin.to(Math.round(spin.value / 90f) * 90f, 260); spin.snapTo(0f) },
     )
@@ -258,6 +265,31 @@ private class Rig {
         slowly(-0.07f, 1500); slowly(0.05f, 1700)
     }
 
+    /** Malabares con tres estrellitas. */
+    suspend fun juggle() {
+        together({ y.to(0.16f, 260) }, { scale.to(0.84f, 260) }, { gy.to(-0.85f, 220) })
+        juggleAt.snapTo(0f)
+        val calm = untilTouched { together({ juggle.to(1f, 300) }, { juggleAt.to(3.5f, 4_700, LinearEasing) }) }
+        juggle.to(0f, 220)
+        if (calm) together({ arc.to(1f, 120) }, { gy.to(0f, 160) }, { jump(0.26f) })
+        together({ y.bounce(0f) }, { scale.bounce(1f, 0.6f) }, { gy.to(0f, 200) }, { if (calm) delay(500); arc.to(0f, 200) })
+    }
+
+    /** Una estrellita le da un par de vueltas y ella la sigue con la mirada. */
+    suspend fun satellite() {
+        moonAt.snapTo(0f)
+        untilTouched { together({ moon.to(1f, 400) }, { moonAt.to(2f, 7_200, LinearEasing) }) }
+        moon.to(0f, 300)
+        blink()
+    }
+
+    /** Dormida, se le escapan estrellitas. Al ritmo de la respiración y a los mismos 12 fotogramas. */
+    suspend fun dreamStars() {
+        val n = 3_200 / 80
+        for (i in 1..n) { dream.snapTo(i / n.toFloat()); delay(80) }
+        dream.snapTo(0f)
+    }
+
     /** Señala hacia abajo con su punta: «aquí, escríbeme aquí». */
     suspend fun pointDown() {
         together({ gy.to(1f, 200) }, { tilt.to(5f, 200) })
@@ -283,6 +315,15 @@ private class Rig {
         together({ gx.to(0f, 140) }, { eye.to(1f, 260) })
         stretch()
     }
+}
+
+/** Hace [move] hasta el final, o lo deja en cuanto tocas la pantalla (y entonces devuelve false). */
+private suspend fun untilTouched(move: suspend () -> Unit): Boolean = coroutineScope {
+    val job = launch { move() }
+    val touch = launch { AnLife.touch.drop(1).first(); job.cancel() }
+    job.join()
+    touch.cancel()
+    !job.isCancelled
 }
 
 /** Repite gestos al azar sin hacer dos veces seguidas el mismo, con pausas en las que no se mueve nada. */
@@ -412,6 +453,8 @@ private suspend fun Rig.playTogether(yard: Yard) {
             )
             together({ scale.bounce(1f, 0.55f) }, { squash.bounce(0f) }, { eye.to(1f, 200) }, { goHome(yard) })
         },
+        // Sin moverse de su sitio.
+        { juggle() }, { satellite() },
         // Un descanso entre juegos.
         { lookAround() }, { stretch() },
     )
@@ -429,6 +472,7 @@ private suspend fun Rig.act(mood: Mood, from: Mood?, yard: Yard?, look: () -> Of
             loop(
                 2_800L..5_500L, { lookAround() }, { stretch() }, { jump() }, { twirl() }, { curious(1f) }, { curious(-1f) }, { wave() }, { wink() },
                 { gy.to(1f, 220); delay(700); gy.to(0f, 200); blink() }, // mira su bocadillo
+                { juggle() }, { satellite() },
             )
         }
         Mood.Playing -> { settle(Pose()); if (yard != null) playTogether(yard) else loop(2_800L..5_500L, { jump() }, { twirl() }, { lookAround() }) }
@@ -441,7 +485,7 @@ private suspend fun Rig.act(mood: Mood, from: Mood?, yard: Yard?, look: () -> Of
             var side = 1f
             var n = 0
             while (true) {
-                breathe()
+                together({ breathe() }, { dreamStars() })
                 delay(if (n < 6) 1_400 else 6_000)
                 n++
                 if (n % 3 != 0) continue
@@ -628,17 +672,29 @@ private fun DrawScope.an(g: Rig, pop: Float, colors: List<Color>, level: Float) 
     // Conserva el volumen: lo que pierde de alto lo gana de ancho.
     val sx = 1f + sq; val sy = 1f / (1f + sq)
 
+    // El vaivén de los malabares, y por dónde va el satélite (detrás de ella la mitad de cada vuelta, y por delante más abajo, sin taparle los ojos).
+    val toss = g.juggle.value
+    val sway = sin(g.juggleAt.value * TURN) * toss
+    val moon = g.moon.value
+    val orbit = g.moonAt.value * TURN
+    val base = s * 0.35f
+    val satellite = {
+        mini(Offset(c.x + cos(orbit) * base * 1.6f, c.y + sin(orbit) * base * (if (sin(orbit) < 0f) 0.46f else 0.78f)), base * (0.19f + 0.04f * sin(orbit)), orbit * 50f, moon, colors)
+    }
+    if (moon > 0f && sin(orbit) < 0f) satellite()
+
     // Halo suave detrás.
     drawCircle(Brush.radialGradient(listOf(colors.first().copy(alpha = 0.2f * pop.coerceIn(0f, 1f)), Color.Transparent), c, r * 1.9f), r * 1.9f, c)
 
     withTransform({
-        rotate(g.tilt.value, Offset(c.x, c.y + r * 0.6f))
+        rotate(g.tilt.value + 5f * sway, Offset(c.x, c.y + r * 0.6f))
         scale(sx, sy, Offset(c.x, c.y + r))
     }) {
         val pulse = 1f + 0.2f * level
         val star = star(
             c, r, g.curve.value,
-            up = g.up.value * pulse, right = g.right.value * pulse, down = g.down.value * pulse, left = g.left.value * pulse,
+            up = g.up.value * pulse, right = (g.right.value + 0.14f * sway.coerceAtLeast(0f)) * pulse,
+            down = g.down.value * pulse, left = (g.left.value + 0.14f * (-sway).coerceAtLeast(0f)) * pulse,
         )
         val fill = Brush.linearGradient(colors, Offset(c.x - r, c.y - r), Offset(c.x + r, c.y + r))
         // Se gira la forma, no el color: así, al acabar una vuelta, no se nota ningún salto.
@@ -646,7 +702,36 @@ private fun DrawScope.an(g: Rig, pop: Float, colors: List<Color>, level: Float) 
         drawPath(star, fill, alpha = pop.coerceIn(0f, 1f))
         // El borde del mismo color y redondeado ablanda las puntas.
         drawPath(star, fill, alpha = pop.coerceIn(0f, 1f), style = Stroke(r * 0.2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        eyes(g, c, r)
+        eyes(g, c, r, Offset(0.5f * sway + 0.95f * cos(orbit) * moon, 0.5f * sin(orbit) * moon))
+    }
+
+    if (moon > 0f && sin(orbit) >= 0f) satellite()
+    if (toss > 0f) for (i in 0 until 3) {
+        // Se cruzan en el aire: de izquierda a derecha y vuelta, un poco más bajo.
+        val p = (g.juggleAt.value + i / 3f) % 1f * 2f
+        val k = p % 1f
+        val side = if (p < 1f) 1f else -1f
+        val at = Offset(c.x + side * base * (-0.9f + 1.8f * k), c.y - base * (0.1f + 4f * (if (p < 1f) 1.5f else 1.2f) * k * (1f - k)))
+        mini(at, base * 0.18f * toss, g.juggleAt.value * 215f + i * 40f, toss, colors)
+    }
+    val dream = g.dream.value
+    if (dream > 0f) for (i in 0 until 3) {
+        val k = dream * 1.6f - i * 0.3f
+        if (k <= 0f || k >= 1f) continue
+        val at = Offset(c.x + base * (0.7f + 0.42f * k + 0.1f * sin(k * 9f)), c.y - base * (0.6f + 1.1f * k))
+        mini(at, base * (0.08f + 0.12f * k), k * 120f, sin(k * PI.toFloat()), colors)
+    }
+}
+
+private const val TURN = 2f * PI.toFloat()
+
+/** Una estrellita como ella, sin ojos. */
+private fun DrawScope.mini(at: Offset, r: Float, spin: Float, alpha: Float, colors: List<Color>) {
+    val shape = star(at, r, 0.69f, 1f, 1f, 1f, 1f)
+    val fill = Brush.linearGradient(colors, Offset(at.x - r, at.y - r), Offset(at.x + r, at.y + r))
+    rotate(spin, at) {
+        drawPath(shape, fill, alpha = alpha.coerceIn(0f, 1f))
+        drawPath(shape, fill, alpha = alpha.coerceIn(0f, 1f), style = Stroke(r * 0.2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
@@ -663,10 +748,11 @@ private fun star(c: Offset, r: Float, k: Float, up: Float, right: Float, down: F
 
 private val Ink = Color(0xFF1A1B24)
 
-private fun DrawScope.eyes(g: Rig, c: Offset, r: Float) {
+/** [follow]: lo que se desvía la mirada por seguir a sus estrellitas. */
+private fun DrawScope.eyes(g: Rig, c: Offset, r: Float, follow: Offset) {
     val k = g.glance.value
-    val gx = g.gx.value * (1 - k) + g.glanceX.value * k
-    val gy = g.gy.value * (1 - k) + g.glanceY.value * k
+    val gx = (g.gx.value * (1 - k) + g.glanceX.value * k + follow.x).coerceIn(-1f, 1f)
+    val gy = (g.gy.value * (1 - k) + g.glanceY.value * k + follow.y).coerceIn(-1f, 1f)
     val w = r * 0.129f * g.eye.value
     val h = r * 0.22f * g.eye.value
     val gap = r * 0.265f * (1f - 0.1f * abs(gx))
