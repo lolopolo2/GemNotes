@@ -1,5 +1,7 @@
 package com.appnotis.agenda.data
 
+import java.time.temporal.ChronoUnit
+import java.text.Normalizer
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -41,6 +43,14 @@ object Fmt {
     fun due(t: Task, withDay: Boolean): String? = t.dueAt?.let {
         if (t.noTime) (if (withDay) day(it) else null) else if (withDay) dayTime(it) else time(it)
     }
+
+    /** «Es mañana», «Faltan 12 días». */
+    fun left(ms: Long, today: LocalDate = LocalDate.now(zone)): String =
+        ChronoUnit.DAYS.between(today, date(ms)).let { if (it <= 0) "Es hoy" else if (it == 1L) "Es mañana" else "Faltan $it días" }
+
+    /** En minúsculas y sin tildes (la ñ se queda): para comparar textos. */
+    fun plain(s: String): String =
+        Normalizer.normalize(s.lowercase(es).replace('ñ', '\u0001'), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").replace('\u0001', 'ñ')
 
     fun longDate(d: LocalDate = LocalDate.now(zone)): String =
         d.format(DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", es)).replaceFirstChar { it.uppercase() }

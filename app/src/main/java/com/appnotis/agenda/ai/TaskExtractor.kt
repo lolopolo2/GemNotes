@@ -31,6 +31,8 @@ data class TaskDraft(
     val repeat: Repeat? = null,
     /** Apuntarla también en Google Calendar. */
     val calendar: Boolean = false,
+    /** Enseñar cuántos días faltan. */
+    val countdown: Boolean = false,
 )
 
 data class Extraction(

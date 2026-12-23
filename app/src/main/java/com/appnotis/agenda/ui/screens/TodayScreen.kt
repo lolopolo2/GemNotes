@@ -1,5 +1,10 @@
 package com.appnotis.agenda.ui.screens
 
+import java.time.temporal.ChronoUnit
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -184,6 +189,8 @@ fun TodayScreen(
     val done = state.tasks.filter { it.done && !Fmt.isToday(it.dueAt) && !(it.dueAt == null && Fmt.isToday(it.doneAt)) }.sortedByDescending { it.doneAt ?: 0 }.take(20)
     var showDone by remember { mutableStateOf(false) }
     var allLate by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
+    val countdowns = Agenda.countdowns(state.tasks, today)
 
     val cs = MaterialTheme.colorScheme
     val green = Nx.Green
@@ -210,7 +217,7 @@ fun TodayScreen(
         yard.floor = it.height - gestures - with(density) { navHeight.toPx() } - yard.body / 2
     }) {
     LazyColumn(contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item(key = "head") { Head(state.tasks, soon, now, today) { seat = it } }
+        item(key = "head") { Head(state.tasks, soon, now, today, onSearch = { searching = true }) { seat = it } }
         if (setupNeeded) item(key = "setup") {
             GlassCard(Modifier.fillMaxWidth().clickable(onClick = onSetup), tint = Nx.Amber, corner = 20.dp, padding = 14.dp) {
                 Text("Termina de configurar Ango", style = MaterialTheme.typography.titleSmall, color = Nx.Text)
@@ -225,6 +232,8 @@ fun TodayScreen(
                 modifier = Modifier.enterUp(2),
             )
         }
+
+        if (day == today && countdowns.isNotEmpty()) item(key = "countdowns") { Countdowns(countdowns, today, Modifier.animateItem(), onEdit) }
 
         if (day == today && overdue.isNotEmpty()) {
             section("overdue", "Atrasado", Tone.LATE, if (overdue.size > 1) "Pasar todo a hoy" else null) { overdue.forEach { onTweak(it.id, Tweak.TODAY) } }
@@ -298,6 +307,7 @@ fun TodayScreen(
         }
     }
     BottomFade()
+    if (searching) SearchSheet(state.tasks, onDismiss = { searching = false }, onToggle = onToggle, onEdit = onEdit)
     seat?.let { s ->
         yard.home = s.center
         val mine = Agenda.today(state.tasks)
@@ -342,7 +352,7 @@ private val AnSize = 96.dp
 
 /** Nombre, fecha y An, que en su bocadillo te dice cómo va el día. */
 @Composable
-private fun Head(tasks: List<Task>, events: List<CalendarRepo.Event>, now: Long, today: LocalDate, onSeat: (Rect?) -> Unit) {
+private fun Head(tasks: List<Task>, events: List<CalendarRepo.Event>, now: Long, today: LocalDate, onSearch: () -> Unit, onSeat: (Rect?) -> Unit) {
     val mine = Agenda.today(tasks)
     val left = mine.filter { !it.done }
     val late = Agenda.overdue(tasks)
@@ -377,7 +387,12 @@ private fun Head(tasks: List<Task>, events: List<CalendarRepo.Event>, now: Long,
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 AngoTitle()
-                Text(Fmt.longDate(today), style = MaterialTheme.typography.bodyLarge, color = Nx.TextDim, modifier = Modifier.enterUp(0))
+                Row(Modifier.enterUp(0), verticalAlignment = Alignment.CenterVertically) {
+                    Text(Fmt.longDate(today), style = MaterialTheme.typography.bodyLarge, color = Nx.TextDim, modifier = Modifier.weight(1f, fill = false))
+                    Box(Modifier.padding(start = 4.dp).size(36.dp).clip(CircleShape).clickable(onClick = onSearch), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.Search, "Buscar tareas", tint = Nx.TextDim, modifier = Modifier.size(22.dp))
+                    }
+                }
             }
             Box(Modifier.size(AnSize).seat(onSeat))
         }
@@ -521,7 +536,7 @@ private class Coming(val id: String, val day: LocalDate, val time: String?, val 
 private fun coming(tasks: List<Task>, events: List<CalendarRepo.Event>, today: LocalDate): List<Coming> =
     (1L..7L).flatMap { n ->
         val d = today.plusDays(n)
-        val t = Agenda.onDay(tasks, d).filter { !it.done }.map { (if (it.noTime) Long.MAX_VALUE else it.dueAt!!) to Coming(it.id, d, if (it.noTime) null else Fmt.time(it.dueAt!!), it.title, null) }
+        val t = Agenda.onDay(tasks, d).filter { !it.done && !it.countdown }.map { (if (it.noTime) Long.MAX_VALUE else it.dueAt!!) to Coming(it.id, d, if (it.noTime) null else Fmt.time(it.dueAt!!), it.title, null) }
         val e = CalendarRepo.unclaimed(events, tasks).filter { it.date == d }.map { (if (it.allDay) 0L else it.begin) to Coming("${it.id}-${it.begin}", d, if (it.allDay) null else Fmt.time(it.begin), it.title, it.color?.let(::Color)) }
         (t + e).sortedBy { it.first }.map { it.second }
         // Lo que dura varios días sale solo una vez.
@@ -543,6 +558,32 @@ private fun Coming(list: List<Coming>, modifier: Modifier, onDay: (LocalDate) ->
                 Spacer(Modifier.width(10.dp))
                 Text(c.title, style = MaterialTheme.typography.bodyMedium, color = Nx.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 c.time?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = Nx.TextDim, modifier = Modifier.padding(start = 8.dp)) }
+            }
+        }
+    }
+}
+
+/** Lo que esperas con ganas (o no): cuántos días faltan, en grande. Tocarlo abre la tarea. */
+@Composable
+private fun Countdowns(list: List<Task>, today: LocalDate, modifier: Modifier, onEdit: (Task) -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Column(modifier.fillMaxWidth().softShadow(shape, 3.dp).clip(shape).background(Nx.Card).border(1.dp, Nx.RimTop, shape).padding(vertical = 4.dp)) {
+        list.forEach { t ->
+            val days = ChronoUnit.DAYS.between(today, Fmt.date(t.dueAt!!))
+            Row(
+                Modifier.fillMaxWidth().clickable { onEdit(t) }.clearAndSetSemantics { contentDescription = "${t.title}: ${Fmt.left(t.dueAt, today)}" }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.widthIn(min = 52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("$days", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                    Text(if (days == 1L) "día" else "días", style = MaterialTheme.typography.labelMedium, color = Nx.TextDim)
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(t.title, style = MaterialTheme.typography.titleSmall, color = Nx.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(Fmt.longDate(Fmt.date(t.dueAt)), style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
+                }
             }
         }
     }
@@ -665,7 +706,7 @@ private fun CheckCircle(done: Boolean, onClick: () -> Unit) {
 @Composable
 fun TaskEditSheet(task: Task, onDismiss: () -> Unit, onSave: (Task, Boolean) -> Unit, onDelete: (Task) -> Unit, onToggle: (Task) -> Unit) {
     var draft by remember(task.id) {
-        mutableStateOf(TaskDraft(task.title, task.dueAt, task.noTime, task.remindBeforeMin, task.location, task.alarm, task.repeat, task.calendarEventId != null))
+        mutableStateOf(TaskDraft(task.title, task.dueAt, task.noTime, task.remindBeforeMin, task.location, task.alarm, task.repeat, task.calendarEventId != null, task.countdown))
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -695,7 +736,7 @@ fun TaskEditSheet(task: Task, onDismiss: () -> Unit, onSave: (Task, Boolean) -> 
                     onSave(
                         task.copy(
                             title = draft.title.ifBlank { task.title }, dueAt = draft.dueAt, noTime = draft.noTime, remindBeforeMin = draft.remindBeforeMin,
-                            location = draft.location, alarm = draft.alarm, repeat = draft.repeat,
+                            location = draft.location, alarm = draft.alarm, repeat = draft.repeat, countdown = draft.countdown,
                         ),
                         draft.calendar,
                     )

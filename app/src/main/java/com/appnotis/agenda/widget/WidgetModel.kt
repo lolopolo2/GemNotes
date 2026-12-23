@@ -28,6 +28,8 @@ data class WidgetModel(
     val alerts: List<Signals.Alert> = emptyList(),
     /** Lo de mañana (para el día cerrado). */
     val tomorrow: List<Item> = emptyList(),
+    /** Lo que tiene cuenta atrás: qué es y cuánto falta. */
+    val countdowns: List<Pair<String, String>> = emptyList(),
     /** La nota de la tarea que toca. */
     val context: String? = null,
 ) {
@@ -130,6 +132,7 @@ data class WidgetModel(
                     state.tasks.filter { !it.done && it.dueAt != null && Fmt.date(it.dueAt) == tomorrowDate }.map { item(it, now) } +
                         tomorrowEvents.filter { !it.allDay }.map { eventItem(it, now) }
                     ).sortedBy { it.at ?: 0L }.take(3),
+                countdowns = Agenda.countdowns(state.tasks).take(2).map { it.title to Fmt.left(it.dueAt!!) },
                 context = focus?.takeIf { !it.isEvent }?.let { f -> state.tasks.firstOrNull { it.id == f.id }?.note?.takeIf { it.isNotBlank() } },
             )
         }

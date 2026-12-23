@@ -81,6 +81,7 @@ fun widgetContent(
     today.forEach { e -> out += celebration(e, "Hoy") }
     parcels.forEach { p -> out += Card(R.drawable.ic_w_box, p.title, p.label, Tap.App(p.pkg)) }
     todo.drop(1).forEach { out += card(it, first = false, more = 0, soon = false, note = null) }
+    m.countdowns.forEach { (what, left) -> out += Card(R.drawable.ic_w_event, what, left, Tap.Today) }
     tomorrow.forEach { e -> out += celebration(e, "Mañana") }
     // Lo de mañana cuando ya no queda nada, o por la noche.
     if (todo.isEmpty() || hour >= 20) m.tomorrow.filter { t -> out.none { it.title == t.title } }.take(2).forEach {

@@ -1,5 +1,6 @@
 package com.appnotis.agenda.ui.screens
 
+import androidx.compose.material.icons.outlined.HourglassTop
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -104,7 +105,7 @@ fun DraftEditor(draft: TaskDraft, onChange: (TaskDraft) -> Unit) {
                 selected = date != null, onClick = { showDate = true },
                 label = { Text(draft.dueAt?.let { Fmt.day(it) } ?: "Sin fecha") },
                 leadingIcon = { Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(18.dp)) },
-                trailingIcon = if (date != null) ({ ClearIcon("Quitar la fecha") { onChange(draft.copy(dueAt = null, noTime = false, repeat = null, calendar = false)) } }) else null,
+                trailingIcon = if (date != null) ({ ClearIcon("Quitar la fecha") { onChange(draft.copy(dueAt = null, noTime = false, repeat = null, calendar = false, countdown = false)) } }) else null,
             )
             InputChip(
                 selected = time != null, onClick = { showTime = true },
@@ -132,6 +133,16 @@ fun DraftEditor(draft: TaskDraft, onChange: (TaskDraft) -> Unit) {
                 Repeat.entries.forEach { r ->
                     FilterChip(selected = draft.repeat == r, onClick = { onChange(draft.copy(repeat = r)) }, label = { Text(r.label) })
                 }
+            }
+            // Para lo que es hoy no hay nada que contar.
+            if (date.isAfter(LocalDate.now(zone))) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.HourglassTop, null, tint = Nx.SoftBlue, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Cuenta atrás", style = MaterialTheme.typography.bodyLarge, color = Nx.Text)
+                    Text("${Fmt.left(draft.dueAt!!)}. Sale en Hoy y en el widget", style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
+                }
+                Switch(checked = draft.countdown, onCheckedChange = { onChange(draft.copy(countdown = it)) })
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Event, null, tint = Nx.SoftBlue, modifier = Modifier.size(18.dp))

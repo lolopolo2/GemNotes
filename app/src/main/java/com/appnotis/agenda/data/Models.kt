@@ -68,6 +68,8 @@ data class Task(
     val repeat: Repeat? = null,
     /** El evento de Google Calendar que Ango creó para esta tarea (null = no está en el calendario). */
     val calendarEventId: Long? = null,
+    /** Cuenta atrás: Hoy y el widget dicen cuántos días faltan. */
+    val countdown: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
 ) {
     /** Instante en el que debe sonar el aviso. Sin hora: a las 9:00 de su día. */
@@ -160,6 +162,24 @@ object Agenda {
             Repeat.MONTHLY -> day.dayOfMonth == minOf(first.dayOfMonth, day.lengthOfMonth())
             Repeat.YEARLY -> day.month == first.month && day.dayOfMonth == minOf(first.dayOfMonth, day.lengthOfMonth())
         }
+    }
+
+    /** Lo que tiene cuenta atrás y aún no ha llegado, lo más cercano primero. */
+    fun countdowns(tasks: List<Task>, today: LocalDate = LocalDate.now()): List<Task> =
+        tasks.filter { it.countdown && !it.done && it.dueAt != null && Fmt.date(it.dueAt).isAfter(today) }.sortedBy { it.dueAt }
+
+    /**
+     * Busca por título, nota, lugar o texto original, sin mirar mayúsculas ni tildes. Tienen que estar todas las
+     * palabras, en cualquier orden. Primero lo pendiente (lo más cercano antes) y luego lo hecho (lo último antes).
+     */
+    fun search(tasks: List<Task>, query: String): List<Task> {
+        val words = Fmt.plain(query).split(' ').filter { it.isNotBlank() }
+        if (words.isEmpty()) return emptyList()
+        val (done, open) = tasks.filter { t ->
+            val text = Fmt.plain(listOfNotNull(t.title, t.note, t.location, t.sourceText).joinToString(" "))
+            words.all { it in text }
+        }.partition { it.done }
+        return open.sortedBy { it.dueAt ?: Long.MAX_VALUE } + done.sortedByDescending { it.doneAt ?: it.dueAt ?: 0 }
     }
 
     /** Todo lo que espera algo de ti ahora: atrasado, de hoy y sin fecha. */

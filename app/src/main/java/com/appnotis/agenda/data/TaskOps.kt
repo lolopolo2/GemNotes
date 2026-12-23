@@ -21,7 +21,7 @@ object TaskOps {
     suspend fun create(ctx: Context, d: TaskDraft, origin: Origin, sourceText: String? = null): Task {
         val task = Task(
             title = d.title, dueAt = d.dueAt, noTime = d.noTime, remindBeforeMin = d.remindBeforeMin,
-            location = d.location, alarm = d.alarm, repeat = d.repeat, origin = origin, sourceText = sourceText,
+            location = d.location, alarm = d.alarm, repeat = d.repeat, countdown = d.countdown, origin = origin, sourceText = sourceText,
         )
         store.upsertTask(task)
         ReminderScheduler.schedule(ctx, task)
