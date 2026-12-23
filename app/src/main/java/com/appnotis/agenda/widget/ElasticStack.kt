@@ -15,9 +15,10 @@ import androidx.compose.remote.creation.modifiers.RecordingModifier
 import androidx.compose.remote.creation.profile.RcPlatformProfiles
 import androidx.compose.remote.creation.profile.WidgetsProfileWriterV6
 import androidx.compose.remote.core.operations.Utils
+import androidx.compose.remote.core.operations.utilities.easing.Easing
 
 /**
- * Las tarjetas elásticas: siguen al dedo con un muelle, se estiran con la velocidad y rebotan al llegar.
+ * Las tarjetas elásticas: siguen al dedo, se estiran y rebotan al llegar.
  * Cada tarjeta va ya dibujada; aquí solo se escribe cómo se mueve (Remote Compose) y Android lo reproduce
  * en el launcher, sin despertar a la app.
  */
@@ -35,8 +36,10 @@ object ElasticStack {
     /** Los Android 16 reproducen estos dibujos a medias (cuentan cada deslizamiento como un toque): ahí, las de cristal. */
     val works get() = RemoteViews.DrawInstructions.getSupportedVersion() >= 11
 
-    private const val STIFFNESS = 170f
-    private const val DAMPING = 11f
+    // El rebote: cuánto dura (s), cuántas veces va y viene, y cuánto.
+    private const val BOUNCE_S = 1.2f
+    private const val WAVES = 14f
+    private const val SWING = 0.38f
     private const val LOOPS = 20
 
     // Cada tarjeta tiene dos toques, y Android los distingue por número.
@@ -77,10 +80,19 @@ object ElasticStack {
                 Rc.Touch.POSITION_Y, -1f / pitch, Rc.FloatExpression.MUL,
             )
             w.startCanvas(RecordingModifier().fillMaxSize())
-            // La tarjeta va detrás del dedo, tirada por un muelle.
-            val at = w.floatExpression(floatArrayOf(finger), w.spring(STIFFNESS, DAMPING, 0.002f, 0))
-            // Cuanto más tira, más se estira (y se afina).
-            val pull = w.floatExpression(finger, at, Rc.FloatExpression.SUB, Rc.FloatExpression.ABS, 0.55f, Rc.FloatExpression.MUL, 0.32f, Rc.FloatExpression.MIN)
+            // El rebote. Al cambiar de tarjeta, «rest» va de 1 (o -1) a 0 en un tiempo fijo y de ahí sale una onda que se
+            // apaga: primero se queda atrás y luego se pasa. No se usa el muelle de la librería porque, si se deja a medias
+            // y se vuelve pasados unos minutos, da un número imposible y Android cambia el widget por un error.
+            val notch = w.floatExpression(finger, 0.5f, Rc.FloatExpression.ADD, Rc.FloatExpression.FLOOR)
+            val clock = w.floatExpression(floatArrayOf(notch), w.anim(BOUNCE_S, Easing.CUBIC_LINEAR))
+            val rest = w.floatExpression(notch, clock, Rc.FloatExpression.SUB, -1f, Rc.FloatExpression.MAX, 1f, Rc.FloatExpression.MIN)
+            val much = w.floatExpression(rest, Rc.FloatExpression.ABS)
+            val wave = w.floatExpression(1f, much, Rc.FloatExpression.SUB, WAVES, Rc.FloatExpression.MUL, Rc.FloatExpression.SIN)
+            val lag = w.floatExpression(rest, much, Rc.FloatExpression.MUL, much, Rc.FloatExpression.MUL, wave, Rc.FloatExpression.MUL, SWING, Rc.FloatExpression.MUL)
+            val at = w.floatExpression(finger, lag, Rc.FloatExpression.SUB)
+            // Se estira (y se afina) al tirar de ella y mientras rebota.
+            val tug = w.floatExpression(finger, notch, Rc.FloatExpression.SUB, Rc.FloatExpression.ABS, 0.25f, Rc.FloatExpression.MUL)
+            val pull = w.floatExpression(lag, Rc.FloatExpression.ABS, 0.8f, Rc.FloatExpression.MUL, tug, Rc.FloatExpression.ADD, 0.32f, Rc.FloatExpression.MIN)
             val long = w.floatExpression(pull, 1f, Rc.FloatExpression.ADD)
             val thin = w.floatExpression(1f, pull, 0.3f, Rc.FloatExpression.MUL, Rc.FloatExpression.SUB)
             val away = items.indices.map { i ->
