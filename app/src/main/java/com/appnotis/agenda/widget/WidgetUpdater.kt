@@ -64,7 +64,7 @@ object WidgetUpdater {
         // Recién arrancada la app, el calendario aún no se ha leído: se lee antes de pintar para no
         // enseñar un día sin sus eventos.
         if (!CalendarRepo.loaded) withContext(Dispatchers.IO) { CalendarRepo.refresh(ctx) }
-        runCatching { m.updateAppWidget(ids, renderer(ctx, m, ids).build()) }
+        runCatching { for (id in ids) m.updateAppWidget(id, renderer(ctx, m, intArrayOf(id)).build()) }
             .onFailure { Log.w(TAG, "No pude actualizar el widget", it) }
         scheduleNext(ctx)
     }
@@ -72,8 +72,9 @@ object WidgetUpdater {
     private fun renderer(ctx: Context, m: AppWidgetManager, ids: IntArray): WidgetRenderer {
         // El ancho de verdad (el del más estrecho, si hay varios), para ajustar la letra.
         val width = ids.toList().mapNotNull { id -> m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } }.minOrNull() ?: 340
+        val tall = ids.toList().mapNotNull { id -> m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } }.minOrNull()
         val s = AppNotisApp.store.current.settings
-        return WidgetRenderer(ctx, WidgetState.content(), WeatherRepo.forecast.value.takeIf { WeatherRepo.on(s) }, WidgetStyle.of(s.widgetStyle), width)
+        return WidgetRenderer(ctx, WidgetState.content(), WeatherRepo.forecast.value.takeIf { WeatherRepo.on(s) }, WidgetStyle.of(s.widgetStyle), width, if (s.widgetElastic) tall else null)
     }
 
     fun scheduleNext(ctx: Context) {
@@ -148,6 +149,8 @@ class WidgetDebugReceiver : BroadcastReceiver() {
         }
         // --es style pildora|an|hoja: cambia el diseño del widget.
         i.getStringExtra("style")?.let { st -> AppNotisApp.store.updateSettings { it.copy(widgetStyle = st) } }
+        // --ez elastic true: tarjetas elásticas.
+        if (i.hasExtra("elastic")) AppNotisApp.store.updateSettings { it.copy(widgetElastic = i.getBooleanExtra("elastic", false)) }
         // --es an Thinking: deja a An en un ánimo; --es an "" la suelta.
         i.getStringExtra("an")?.let { n -> com.appnotis.agenda.ui.components.AnLife.forced.value = com.appnotis.agenda.ui.components.Mood.entries.firstOrNull { it.name == n } }
         // --es show CODE|CALL|BANK|PARCEL|RAIN|REAL: mete una señal de ejemplo, como si acabara de llegar.

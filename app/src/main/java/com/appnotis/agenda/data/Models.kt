@@ -101,6 +101,8 @@ data class Settings(
     val alertsInWidget: Boolean = true,
     /** Diseño del widget: "pildora", "an" u "hoja" (ver WidgetStyle). */
     val widgetStyle: String = "pildora",
+    /** Las tarjetas del widget se estiran y rebotan (Remote Compose, en pruebas). */
+    val widgetElastic: Boolean = false,
     /** Leer en local los eventos del calendario del móvil. Necesita READ_CALENDAR. */
     val calendar: Boolean = false,
     /** Apuntar también en Google Calendar todo lo nuevo que tenga fecha. Necesita WRITE_CALENDAR. */

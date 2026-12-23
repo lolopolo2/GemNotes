@@ -9,11 +9,17 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Outline
+import android.graphics.Rect
 import android.os.Bundle
 import android.os.PersistableBundle
+import android.util.Log
 import android.util.SizeF
 import android.util.TypedValue
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.RemoteViews
 import com.appnotis.agenda.AppNotisApp
 import com.appnotis.agenda.MainActivity
@@ -112,8 +118,12 @@ fun anFace(c: WidgetContent, hour: Int): Int = when {
     else -> R.drawable.an_look
 }
 
+private val HEIGHTS = listOf(40, 56, 68, 76, 84, 92)
+/** Desde aquí (dp) ya es una lista. */
+private const val ONE_ROW = 164
+
 /** Dibuja [WidgetContent] con vistas del sistema, en el diseño elegido. */
-class WidgetRenderer(private val ctx: Context, private val c: WidgetContent, private val forecast: Forecast?, private val style: WidgetStyle, width: Int) {
+class WidgetRenderer(private val ctx: Context, private val c: WidgetContent, private val forecast: Forecast?, private val style: WidgetStyle, private val width: Int, private val elastic: Int? = null) {
     /** El ancho que queda para el texto (dp). */
     private val slot = (width - style.sides).coerceAtLeast(80)
     private val room = (width - style.taken).coerceAtLeast(80)
@@ -127,15 +137,17 @@ class WidgetRenderer(private val ctx: Context, private val c: WidgetContent, pri
 
     /** Todos los tamaños de una vez: el launcher elige el que cabe, también mientras lo estiras. */
     fun build(): RemoteViews {
+        // La elástica va sola: Android no deja mezclarla con las normales. Si algo falla, quedan las de cristal.
+        elasticHeight?.let { h -> runCatching { return elastic(h) }.onFailure { Log.w("Widget", "Sin tarjetas elásticas", it) } }
         return RemoteViews(
             // Cada altura con su tamaño justo: si no, el launcher recorta los bordes redondeados.
-            listOf(40, 56, 68, 76, 84, 92).associate { h -> SizeF(110f, h.toFloat()) to bar(h) } +
+            HEIGHTS.associate { h -> SizeF(110f, h.toFloat()) to bar(h) } +
                 listOf(164, 212, 260, 308, 356, 404).associate { h -> SizeF(180f, h.toFloat()) to list(((h - style.head) / 48).coerceIn(1, 8)) },
         )
     }
 
     /** Una fila de [height] dp de alto. */
-    private fun bar(height: Int) = RemoteViews(pkg, style.layout).apply {
+    private fun bar(height: Int, empty: Boolean = false) = RemoteViews(pkg, style.layout).apply {
         val h = minOf(height - 3, if (style == WidgetStyle.PILL) 92 else 84).toFloat()
         setViewLayoutHeight(R.id.w_bar, h, TypedValue.COMPLEX_UNIT_DIP)
         val b = minOf(if (style == WidgetStyle.PILL) 58f else 50f, h - 20f)
@@ -148,6 +160,7 @@ class WidgetRenderer(private val ctx: Context, private val c: WidgetContent, pri
         }
         if (style == WidgetStyle.LEAF) { removeAllViews(R.id.w_badge); addView(R.id.w_badge, leaf(h)) }
         removeAllViews(R.id.w_slot)
+        if (empty) return@apply
         if (c.cards.size > 1 && !c.solo) {
             val items = RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(true).setViewTypeCount(1)
             // StackView va al revés que una lista: deslizar hacia arriba trae la anterior. Con el orden invertido
@@ -166,6 +179,47 @@ class WidgetRenderer(private val ctx: Context, private val c: WidgetContent, pri
             setPendingIntentTemplate(R.id.w_stack, taps())
             setRemoteAdapter(R.id.w_stack, items.build())
         } else addView(R.id.w_slot, glass(page(c.cards.first(), height, false), null))
+    }
+
+    /** La altura que se ve de verdad: solo esa es elástica (las demás pesarían para nada). */
+    private val elasticHeight = elastic?.takeIf { ElasticStack.works && c.cards.size > 1 && !c.solo && it < ONE_ROW }?.let { real -> (real + 3).coerceIn(40, 95) }
+
+    /**
+     * La barra elástica. Android 17 pide que un widget de Remote Compose lo sea entero, así que se dibuja aquí tal
+     * cual es (fondo, botón, An, la hoja y cada tarjeta) y [ElasticStack] le pone el movimiento y los toques.
+     */
+    private fun elastic(height: Int): RemoteViews {
+        val m = ctx.resources.displayMetrics
+        fun px(dp: Float) = Math.round(dp * m.density)
+        val holder = FrameLayout(ctx)
+        val bar = bar(height, empty = true).apply(ctx, holder).also(holder::addView)
+        val back = holder.draw(px(width.toFloat()), px((elastic ?: height).toFloat()))
+        fun place(v: View) = Rect(0, 0, v.width, v.height).also { holder.offsetDescendantRectToMyCoords(v, it) }
+        val slot = place(bar.findViewById(R.id.w_slot))
+        val shape = bar.findViewById<View>(R.id.w_bar)
+        val round = Outline().also { shape.background.getOutline(it) }.radius
+        val w = slot.width() - px(18f); val h = slot.height() - px(10f)
+        val cards = c.cards.map { card ->
+            val frame = FrameLayout(ctx)
+            frame.setBackgroundResource(style.glass)
+            frame.addView(page(card, height, false).apply(ctx, frame))
+            val body = WidgetTaps.of(card.tap)
+            ElasticStack.Item(
+                frame.draw(w, h), listOfNotNull(card.time, card.title, card.sub).joinToString(", "),
+                go(card.task?.let { WidgetActionReceiver.DONE to it } ?: body), go(body),
+            )
+        }
+        val zones = buildList {
+            add(ElasticStack.Zone(place(bar.findViewById(R.id.w_button)), button().third))
+            for (id in listOf(R.id.w_an, R.id.w_leaf)) bar.findViewById<View>(id)?.let { add(ElasticStack.Zone(place(it), tap(Tap.Today))) }
+        }
+        return ElasticStack.build(cards, zones, ElasticStack.Frame(back, slot, place(shape), round, m.densityDpi, px(if (style == WidgetStyle.PILL) 66f else 42f), ctx.getColor(style.text)))
+    }
+
+    private fun View.draw(w: Int, h: Int): Bitmap {
+        measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        layout(0, 0, w, h)
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { draw(Canvas(it)) }
     }
 
     /** La hojita de calendario: día, número y temperatura. */
@@ -263,12 +317,15 @@ class WidgetRenderer(private val ctx: Context, private val c: WidgetContent, pri
         v.setContentDescription(R.id.p_icon, if (card.task != null) "Marcar como hecha: ${card.title}" else null)
     }
 
+    /** El botón: icono, qué hace y a dónde lleva. */
+    private fun button() = when (c.button) {
+        WidgetButton.ADD -> Triple(R.drawable.ic_w_plus, "Apuntar un recordatorio", open(Intent(ctx, MainActivity::class.java).setAction(MainActivity.ACTION_WRITE)))
+        WidgetButton.COPY -> Triple(R.drawable.ic_w_copy, "Copiar el código", act(WidgetActionReceiver.COPY, ""))
+        WidgetButton.TORCH -> Triple(R.drawable.ic_w_off, "Apagar la linterna", act(WidgetActionReceiver.TORCH, ""))
+    }
+
     private fun button(v: RemoteViews) {
-        val (icon, label, go) = when (c.button) {
-            WidgetButton.ADD -> Triple(R.drawable.ic_w_plus, "Apuntar un recordatorio", open(Intent(ctx, MainActivity::class.java).setAction(MainActivity.ACTION_WRITE)))
-            WidgetButton.COPY -> Triple(R.drawable.ic_w_copy, "Copiar el código", act(WidgetActionReceiver.COPY, ""))
-            WidgetButton.TORCH -> Triple(R.drawable.ic_w_off, "Apagar la linterna", act(WidgetActionReceiver.TORCH, ""))
-        }
+        val (icon, label, go) = button()
         v.setImageViewResource(R.id.w_button, icon)
         v.setContentDescription(R.id.w_button, label)
         v.setOnClickPendingIntent(R.id.w_button, go)

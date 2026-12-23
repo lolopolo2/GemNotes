@@ -6,6 +6,7 @@ import com.appnotis.agenda.notify.Channels
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class AppNotisApp : Application() {
     override fun onCreate() {
@@ -25,6 +26,12 @@ class AppNotisApp : Application() {
         }
         com.appnotis.agenda.calendar.CalendarRepo.start(this)
         com.appnotis.agenda.weather.WeatherRepo.start(this)
+    }
+
+    /** Las tarjetas elásticas del widget van dibujadas: si cambian el tema o los colores del fondo, se dibujan otra vez. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (store.current.settings.widgetElastic) scope.launch { com.appnotis.agenda.widget.WidgetUpdater.refresh(this@AppNotisApp) }
     }
 
     companion object {

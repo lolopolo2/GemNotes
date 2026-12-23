@@ -62,5 +62,8 @@ dependencies {
     // Gemini Nano en el dispositivo (AICore) a través de ML Kit GenAI Prompt API
     implementation("com.google.mlkit:genai-prompt:1.0.0-beta5")
 
+    // Remote Compose (alfa): solo la parte que escribe el dibujo del widget elástico; lo reproduce Android
+    implementation("androidx.compose.remote:remote-creation-android:1.0.0-alpha25")
+
     testImplementation("junit:junit:4.13.2")
 }
