@@ -92,7 +92,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
 /** Los diseños del widget, a elegir en Ajustes. Todos usan los colores del fondo de pantalla. */
 enum class WidgetStyle(
     val key: String, val label: String,
-    val layout: Int, val page: Int, val back: Int, val glass: Int, val listBg: Int, val text: Int, val sub: Int, val button: Int, val onButton: Int,
+    val layout: Int, val page: Int, val back: Int, val glass: Int, val listBg: Int, val icon: Int, val text: Int, val sub: Int, val button: Int, val onButton: Int,
     /** Lo que ocupa la cabecera cuando está estirado (dp). */
     val head: Int,
     /** Lo que ocupa todo lo que no es texto en una fila (dp). */
@@ -100,9 +100,9 @@ enum class WidgetStyle(
     /** Lo que hay a los lados del hueco de las tarjetas, botón incluido (dp). */
     val sides: Int,
 ) {
-    PILL("pildora", "Píldora", R.layout.widget_pill, R.layout.widget_page_pill, R.color.w_pill, R.drawable.w_glass_pill, R.drawable.w_pill_list, R.color.w_pill_text, R.color.w_pill_sub, R.drawable.w_pill_btn_bg, R.color.w_pill_on, 66, 187, 84),
-    AN("an", "An te lo cuenta", R.layout.widget_an, R.layout.widget_page, R.color.w_bubble, R.drawable.w_glass_bubble, R.drawable.w_bubble_bg, R.color.w_bubble_text, R.color.w_bubble_sub, R.drawable.w_bubble_btn_bg, R.color.w_bubble_on, 78, 226, 163),
-    LEAF("hoja", "Hoja de calendario", R.layout.widget_leaf, R.layout.widget_page, R.color.w_side, R.drawable.w_glass_side, R.drawable.w_side_bg, R.color.w_side_text, R.color.w_side_sub, R.drawable.w_side_btn_bg, R.color.w_side_on, 98, 206, 142);
+    PILL("pildora", "Píldora", R.layout.widget_pill, R.layout.widget_page_pill, R.color.w_pill, R.drawable.w_glass_pill, R.drawable.w_pill_list, R.color.w_pill_glyph, R.color.w_pill_text, R.color.w_pill_sub, R.drawable.w_pill_btn_bg, R.color.w_pill_on, 66, 187, 84),
+    AN("an", "An te lo cuenta", R.layout.widget_an, R.layout.widget_page, R.color.w_bubble, R.drawable.w_glass_bubble, R.drawable.w_bubble_bg, R.color.w_bubble_text, R.color.w_bubble_text, R.color.w_bubble_sub, R.drawable.w_bubble_btn_bg, R.color.w_bubble_on, 78, 226, 163),
+    LEAF("hoja", "Hoja de calendario", R.layout.widget_leaf, R.layout.widget_page, R.color.w_side, R.drawable.w_glass_side, R.drawable.w_side_bg, R.color.w_side_text, R.color.w_side_text, R.color.w_side_sub, R.drawable.w_side_btn_bg, R.color.w_side_on, 98, 206, 142);
 
     companion object {
         fun of(key: String) = entries.firstOrNull { it.key == key } ?: PILL
@@ -302,7 +302,7 @@ class WidgetRenderer(private val ctx: Context, private val c: WidgetContent, pri
 
     private fun fill(v: RemoteViews, card: Card, stacked: Boolean = false) {
         v.setImageViewResource(R.id.p_icon, card.icon)
-        v.setColorStateList(R.id.p_icon, "setImageTintList", style.text)
+        v.setColorStateList(R.id.p_icon, "setImageTintList", style.icon)
         v.setTextViewText(R.id.p_title, listOfNotNull(card.time, card.title).joinToString("   "))
         v.setColor(R.id.p_title, "setTextColor", style.text)
         v.setTextViewText(R.id.p_sub, card.sub.orEmpty())

@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Los colores del widget salen del fondo de pantalla (Material You), en oscuro. -->
 <resources>
+    <!-- Píldora: los tonos con los que Android pinta los iconos con tema (w_pill y w_pill_glyph). El resto, en color/. -->
     <color name="w_pill">@android:color/system_accent2_800</color>
-    <color name="w_pill_icon">@android:color/system_accent2_600</color>
-    <color name="w_pill_text">@android:color/system_accent2_50</color>
-    <color name="w_pill_sub">@android:color/system_accent2_200</color>
-    <color name="w_pill_btn">@android:color/system_accent1_100</color>
-    <color name="w_pill_on">@android:color/system_accent1_900</color>
+    <color name="w_pill_icon">@android:color/system_accent2_800</color>
+    <color name="w_pill_glyph">@android:color/system_accent1_200</color>
+    <color name="w_pill_text">@android:color/system_accent1_100</color>
+    <color name="w_pill_btn">@android:color/system_accent1_700</color>
+    <color name="w_pill_on">@android:color/system_accent1_200</color>
     <color name="w_bubble">@android:color/system_accent1_50</color>
     <color name="w_bubble_text">@android:color/system_accent2_900</color>
     <color name="w_bubble_sub">@android:color/system_accent2_700</color>

@@ -523,7 +523,7 @@ private fun WidgetMini(st: WidgetStyle) {
     Row(Modifier.fillMaxWidth().height(62.dp), verticalAlignment = Alignment.CenterVertically) {
         when (st) {
             WidgetStyle.PILL -> Row(Modifier.fillMaxWidth().height(62.dp).clip(CircleShape).background(c(R.color.w_pill)).padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).clip(CircleShape).background(c(R.color.w_pill_icon)), contentAlignment = Alignment.Center) { pic(R.drawable.ic_w_circle, R.color.w_pill_text, 19) }
+                Box(Modifier.size(40.dp).clip(CircleShape).background(c(R.color.w_pill_btn)), contentAlignment = Alignment.Center) { pic(R.drawable.ic_w_circle, R.color.w_pill_glyph, 19) }
                 Words(Modifier.weight(1f).padding(start = 11.dp))
                 Box(Modifier.size(40.dp).clip(CircleShape).background(c(R.color.w_pill_btn)), contentAlignment = Alignment.Center) { pic(R.drawable.ic_w_plus, R.color.w_pill_on, 19) }
             }
