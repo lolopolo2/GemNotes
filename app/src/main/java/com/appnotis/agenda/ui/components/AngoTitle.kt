@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -167,8 +168,12 @@ fun AngoIntroOverlay(onDone: () -> Unit) {
         onDone()
     }
 
-    LaunchedEffect(Unit) {
+    // Si se corta a medias (se recrea la app, se cierra), el nombre de la cabecera vuelve igualmente.
+    DisposableEffect(Unit) {
         AngoIntro.running = true
+        onDispose { AngoIntro.running = false }
+    }
+    LaunchedEffect(Unit) {
         delay(120)
         launch { star.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 400f)) }
         // La estrella dibuja el contorno de la agenda…
